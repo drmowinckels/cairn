@@ -19,13 +19,9 @@ on:
       - ".github/ISSUE_TEMPLATE/**"
       - ".github/workflows/audit.yml"
       - ".github/workflows/docs.yml"
+  # No path filter on PRs: these checks are required by branch protection,
+  # and a job that never runs on a docs-only PR would block it forever.
   pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/workflows/audit.yml"
-      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 concurrency:
