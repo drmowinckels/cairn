@@ -15,11 +15,12 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use sqlx::SqlitePool;
-use tokio::sync::{oneshot, watch, Mutex};
+use tokio::sync::{broadcast, oneshot, watch, Mutex};
 use tokio::task::JoinHandle;
 
 use crate::activity_log;
 use crate::rules::SignalSnapshot;
+use crate::signals::stream::IdleResume;
 
 /// A finished foreground span, ready to persist.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,6 +83,19 @@ impl SpanBuilder {
         completed
     }
 
+    /// The user was idle from `since` until `at` (#346): that stretch is not
+    /// activity. Ends the open span at `since`, dropping it when it began
+    /// inside the idle window, and reopens the same app at `at`.
+    pub fn cut_idle(&mut self, since: DateTime<Utc>, at: DateTime<Utc>) -> Option<CompletedSpan> {
+        let open = self.open.take()?;
+        self.open = Some(OpenSpan {
+            app_name: open.app_name.clone(),
+            title_hint: open.title_hint.clone(),
+            start: at,
+        });
+        (open.start < since).then(|| open.complete(since))
+    }
+
     /// Close any open span at `at` (called on stop/shutdown).
     pub fn flush(&mut self, at: DateTime<Utc>) -> Option<CompletedSpan> {
         self.open.take().map(|o| o.complete(at))
@@ -136,13 +150,14 @@ impl ActivityRecorder {
         &self,
         pool: SqlitePool,
         snapshot_rx: watch::Receiver<Option<SignalSnapshot>>,
+        idle_rx: broadcast::Receiver<IdleResume>,
     ) -> Result<(), String> {
         let mut guard = self.inner.lock().await;
         if guard.is_some() {
             return Err("activity recorder already running".into());
         }
         let (stop_tx, stop_rx) = oneshot::channel();
-        let task = tokio::spawn(recorder_loop(pool, snapshot_rx, stop_rx));
+        let task = tokio::spawn(recorder_loop(pool, snapshot_rx, idle_rx, stop_rx));
         *guard = Some(Session { stop_tx, task });
         Ok(())
     }
@@ -163,6 +178,7 @@ impl ActivityRecorder {
 async fn recorder_loop(
     pool: SqlitePool,
     mut snapshot_rx: watch::Receiver<Option<SignalSnapshot>>,
+    mut idle_rx: broadcast::Receiver<IdleResume>,
     mut stop_rx: oneshot::Receiver<()>,
 ) {
     let mut builder = SpanBuilder::default();
@@ -191,6 +207,11 @@ async fn recorder_loop(
                 let next = snapshot_rx.borrow().clone();
                 let (app, hint) = foreground_of(next.as_ref());
                 builder.observe(app, hint, Utc::now())
+            }
+            resume = idle_rx.recv() => match resume {
+                Ok(r) => builder.cut_idle(r.since, r.until),
+                Err(broadcast::error::RecvError::Lagged(_)) => None,
+                Err(broadcast::error::RecvError::Closed) => break,
             }
         };
         let Some(span) = completed else { continue };
@@ -298,8 +319,11 @@ mod tests {
     async fn records_a_span_to_the_db_when_the_foreground_changes() {
         let (_dir, db) = test_db().await;
         let (tx, rx) = watch::channel(fg(Some("Zoom")));
+        let (idle_tx, _) = broadcast::channel::<IdleResume>(8);
         let rec = ActivityRecorder::new();
-        rec.start_with_receiver(db.pool.clone(), rx).await.unwrap();
+        rec.start_with_receiver(db.pool.clone(), rx, idle_tx.subscribe())
+            .await
+            .unwrap();
         assert!(rec.is_active().await);
 
         // Let "Zoom" seed + park, then switch → the Zoom span completes via the
@@ -349,8 +373,11 @@ mod tests {
     async fn recorder_exits_when_the_stream_sender_drops() {
         let (_dir, db) = test_db().await;
         let (tx, rx) = watch::channel(fg(Some("Zoom")));
+        let (idle_tx, _) = broadcast::channel::<IdleResume>(8);
         let rec = ActivityRecorder::new();
-        rec.start_with_receiver(db.pool.clone(), rx).await.unwrap();
+        rec.start_with_receiver(db.pool.clone(), rx, idle_tx.subscribe())
+            .await
+            .unwrap();
         settle().await; // let the task park on changed()
         drop(tx); // stream gone → `changed()` resolves Err → the is_err break
         settle().await; // let the loop hit the break + flush + exit on its own
@@ -382,12 +409,13 @@ mod tests {
     async fn double_start_is_rejected() {
         let (_dir, db) = test_db().await;
         let (_tx, rx) = watch::channel::<Option<SignalSnapshot>>(None);
+        let (idle_tx, _) = broadcast::channel::<IdleResume>(8);
         let rec = ActivityRecorder::new();
-        rec.start_with_receiver(db.pool.clone(), rx.clone())
+        rec.start_with_receiver(db.pool.clone(), rx.clone(), idle_tx.subscribe())
             .await
             .unwrap();
         let err = rec
-            .start_with_receiver(db.pool.clone(), rx)
+            .start_with_receiver(db.pool.clone(), rx, idle_tx.subscribe())
             .await
             .unwrap_err();
         assert!(err.contains("already running"));
@@ -399,5 +427,87 @@ mod tests {
         let rec = ActivityRecorder::new();
         rec.stop().await; // must not panic
         assert!(!rec.is_active().await);
+    }
+
+    #[test]
+    fn cut_idle_ends_the_open_span_where_idle_began_and_reopens_on_return() {
+        let mut b = SpanBuilder::default();
+        b.observe(Some("Code".into()), Some("main.rs".into()), t(0));
+        let span = b
+            .cut_idle(t(10), t(25))
+            .expect("the part before idle survives");
+        assert_eq!((span.start, span.end), (t(0), t(10)));
+        let next = b
+            .observe(Some("Zoom".into()), None, t(30))
+            .expect("the reopened span closes on the next switch");
+        assert_eq!(next.app_name, "Code");
+        assert_eq!(next.title_hint.as_deref(), Some("main.rs"));
+        assert_eq!((next.start, next.end), (t(25), t(30)));
+    }
+
+    #[test]
+    fn cut_idle_drops_a_span_that_began_inside_the_idle_window() {
+        let mut b = SpanBuilder::default();
+        b.observe(Some("Safari".into()), None, t(12));
+        assert_eq!(b.cut_idle(t(10), t(25)), None);
+        assert_eq!(b.flush(t(26)).map(|s| s.start), Some(t(25)));
+    }
+
+    #[test]
+    fn cut_idle_with_nothing_open_is_none() {
+        assert_eq!(SpanBuilder::default().cut_idle(t(1), t(2)), None);
+    }
+
+    fn resume(since: DateTime<Utc>, until: DateTime<Utc>) -> IdleResume {
+        IdleResume {
+            since,
+            until,
+            duration_seconds: (until - since).num_seconds().max(0) as u64,
+        }
+    }
+
+    #[tokio::test]
+    async fn an_idle_resume_cuts_the_open_span_and_persists_the_active_part() {
+        let (_dir, db) = test_db().await;
+        let (_tx, rx) = watch::channel(fg(Some("Zoom")));
+        let (idle_tx, _) = broadcast::channel::<IdleResume>(8);
+        let rec = ActivityRecorder::new();
+        rec.start_with_receiver(db.pool.clone(), rx, idle_tx.subscribe())
+            .await
+            .unwrap();
+        settle().await;
+        // The seeded Zoom span began before `since`, so its active part is kept.
+        let since = Utc::now() + Duration::seconds(1);
+        idle_tx
+            .send(resume(since, since + Duration::minutes(10)))
+            .unwrap();
+        for _ in 0..200 {
+            if activity_log::count(&db.pool).await.unwrap() >= 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::milliseconds(5).to_std().unwrap()).await;
+        }
+        assert_eq!(activity_log::count(&db.pool).await.unwrap(), 1);
+        rec.stop().await; // flushes the span reopened when the user came back
+        assert_eq!(activity_log::count(&db.pool).await.unwrap(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_lagged_idle_channel_is_skipped_and_a_closed_one_ends_recording() {
+        let (_dir, db) = test_db().await;
+        let (_tx, rx) = watch::channel(fg(Some("Zoom")));
+        let (idle_tx, idle_rx) = broadcast::channel::<IdleResume>(1);
+        let (_stop_tx, stop_rx) = oneshot::channel();
+        let since = Utc::now() + Duration::seconds(1);
+        // Two sends into a capacity-1 channel: the first recv reports Lagged,
+        // the second delivers the surviving resume, then dropping the sender
+        // closes the channel and the loop flushes and exits on its own.
+        idle_tx.send(resume(since, since)).unwrap();
+        idle_tx
+            .send(resume(since, since + Duration::minutes(5)))
+            .unwrap();
+        drop(idle_tx);
+        recorder_loop(db.pool.clone(), rx, idle_rx, stop_rx).await;
+        assert_eq!(activity_log::count(&db.pool).await.unwrap(), 2);
     }
 }

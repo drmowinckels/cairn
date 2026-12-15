@@ -1521,7 +1521,11 @@ pub fn run() {
                         }
                         if let Err(e) = state
                             .activity_recorder
-                            .start_with_receiver(state.db.pool.clone(), state.stream.subscribe())
+                            .start_with_receiver(
+                                state.db.pool.clone(),
+                                state.stream.subscribe(),
+                                state.stream.subscribe_idle_resume(),
+                            )
                             .await
                         {
                             log::warn!("activity_log: boot recorder start failed: {e}");

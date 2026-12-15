@@ -41,6 +41,11 @@ pub struct ExclusionMatcher {
     domains: Vec<String>,
 }
 
+/// Processes that own the screen while it is locked or asleep. Excluded on
+/// every install (#346): time at the lock screen is not activity, and the
+/// idle detector needs minutes to notice what the lock tells us at once.
+pub const LOCK_SCREEN_APPS: &[&str] = &["loginwindow", "ScreenSaverEngine", "LockApp.exe"];
+
 impl ExclusionMatcher {
     pub fn new(apps: Vec<String>, windows: Vec<String>, domains: Vec<String>) -> Self {
         Self {
@@ -57,7 +62,7 @@ impl ExclusionMatcher {
     /// excludes `"Banking"` cannot have a window titled `"banking"`
     /// silently leak through.
     pub fn matches_window(&self, fw: &FrontWindow) -> bool {
-        if self.apps.iter().any(|a| a == &fw.app_name) {
+        if self.matches_app(&fw.app_name) {
             return true;
         }
         if let Some(title) = fw.title.as_deref() {
@@ -78,7 +83,7 @@ impl ExclusionMatcher {
     /// `FrontWindow` has already been consumed (e.g. the cached
     /// `LiveState.front` projected into `publish`'s output).
     pub fn matches_app(&self, app_name: &str) -> bool {
-        self.apps.iter().any(|a| a == app_name)
+        LOCK_SCREEN_APPS.contains(&app_name) || self.apps.iter().any(|a| a == app_name)
     }
 
     /// True iff the given window title matches any `window`
@@ -395,5 +400,15 @@ mod tests {
         assert!(m.matches_domain("bank.example.com"));
         // "nonsense" was ignored — verify by negative assertion.
         assert!(!m.matches_domain("ignored"));
+    }
+
+    #[test]
+    fn lock_screen_processes_are_excluded_without_any_user_rule() {
+        let m = ExclusionMatcher::default();
+        for app in LOCK_SCREEN_APPS {
+            assert!(m.matches_app(app), "{app}");
+            assert!(m.matches_window(&fw(app, Some("anything"))), "{app}");
+        }
+        assert!(!m.matches_app("Finder"));
     }
 }

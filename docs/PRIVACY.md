@@ -49,6 +49,7 @@ Applies **at the collector**, before any rule or matcher runs.
 - Domains (e.g. `*.bank.com`, `mail.protonmail.com`) — browser extension never pushes a signal for these tabs.
 - Window-title patterns (e.g. `*— Private`) — regex match drops the signal.
 - Browser private/incognito windows — dropped unconditionally if the toggle is on (default).
+- Lock screen and screensaver processes (`loginwindow`, `ScreenSaverEngine`, `LockApp.exe`) — excluded on every install, with no rule to add or remove (#346). A locked screen is not activity.
 
 While an exclusion is active, Cairn behaves as if the user has no foreground app at all. No rule can fire. The current timer keeps running unchanged.
 
@@ -83,6 +84,7 @@ Why this stays within the contract:
 - **Off by default; "off" means gone.** The toggle persists, but disabling it **stops recording and purges every existing row immediately** — the same "the data must not exist when the feature is off" stance as the debug capture deleting its file.
 - **Titles are redacted, never stored in full.** Only the window-title segment **before the first dash separator** (em-dash, en-dash, or hyphen — the set `signals::ide` parses) is kept; everything from the separator onward is dropped. A full multi-part title (file + project + app) is never written.
 - **Exclusion-respecting.** The recorder reads the **same redacted snapshots the rules engine sees**, after the exclusion list has already run at the collector. An excluded app arrives as "no foreground" and produces **no row** — its name and title never reach the table. Incognito/private browser windows are likewise dropped upstream.
+- **Idle time is cut out.** When the idle detector reports the user back (the same event that opens the idle prompt), the open span ends where the idle period began and a new one starts when they returned. A span that began inside the idle window is dropped. Nothing about the idle period itself is stored (#346).
 - **Local only.** It is rows in the local SQLite file; nothing is uploaded — the no-network guarantee is unchanged.
 - **Retention-bounded.** A retention window (default **7 days**, configurable; "until I delete" keeps everything) is purged on each launch. A **"Delete activity log"** control hard-deletes all rows on demand, and "Delete everything" wipes it with the rest of your data.
 - **A minimum activity length** (Settings → Activity log; default and lowest value **5 minutes**) governs which spans are _offered for review_. Shorter foreground blips are still recorded and still counted in "Time by app", but they don't clutter the review list or the "Workday in Review" count until the user asks to see them — so lowering the floor reveals history rather than destroying it.
