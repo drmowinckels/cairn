@@ -1606,7 +1606,7 @@ function ProjectPickerChip({
         aria-label={
           current
             ? `Project: ${current.name}. Change project`
-            : "Choose a project"
+            : "No project. Choose a project"
         }
         onClick={() => hasProjects && setOpen(!open)}
       >

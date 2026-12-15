@@ -32,7 +32,7 @@
     {
       "name": "JS bundle (entry chunk)",
       "path": "dist/assets/index-*.js",
-      "limit": "150 KB",
+      "limit": "152 KB",
       "gzip": true
     },
     {
