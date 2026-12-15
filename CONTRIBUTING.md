@@ -68,6 +68,8 @@ note in `src-tauri/Cargo.toml`.
 
 ## PR checklist
 
+Every PR states its risk tier (see [`.github/RISK_TIERS.md`](.github/RISK_TIERS.md)) and a one-step revert path; the PR template asks for both. Reviewers, human and automated, work from [`.review/REVIEW.md`](.review/REVIEW.md).
+
 - [ ] `cargo fmt --check && cargo clippy --all-targets -- -D warnings` clean
 - [ ] `npm run typecheck` clean
 - [ ] `npm test` and `cargo test` green
