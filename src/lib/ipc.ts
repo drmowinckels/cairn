@@ -178,9 +178,10 @@ export interface ReportSummary {
 export async function reportSummary(
   range: ReportRange,
   rounding: Rounding = ROUNDING_OFF,
+  anchor?: string,
 ): Promise<ReportSummary | null> {
   if (!inTauri) return null;
-  return invoke<ReportSummary>("report_summary", { range, rounding });
+  return invoke<ReportSummary>("report_summary", { range, rounding, anchor });
 }
 
 export interface BackendRule {

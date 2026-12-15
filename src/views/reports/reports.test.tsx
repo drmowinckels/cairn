@@ -55,6 +55,26 @@ describe("ReportsView (fixture mode, no Tauri)", () => {
     expect(() => fireEvent.click(btn)).not.toThrow();
   });
 
+  it("steps back a period, retitles, and offers the way back to the current one (#349)", () => {
+    render(<ReportsView density="comfy" />);
+    const next = screen.getByRole("button", { name: /next period/i });
+    expect((next as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^current$/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /previous period/i }));
+    expect(screen.getByRole("heading", { name: /^week$/i })).toBeTruthy();
+    expect((next as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(next);
+    expect(screen.getByRole("heading", { name: /this week/i })).toBeTruthy();
+    expect((next as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: /previous period/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^current$/i }));
+    expect(screen.getByRole("heading", { name: /this week/i })).toBeTruthy();
+    expect((next as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("renders the title and the segmented control with Week active", () => {
     render(<ReportsView density="comfy" />);
     expect(screen.getByRole("heading", { name: /this week/i })).toBeTruthy();

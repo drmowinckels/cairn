@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Empty, ErrorBanner, Mono } from "../../lib/components";
+import { Icon } from "../../lib/icon";
 import { readableTextColor, squarify } from "../../lib/treemap";
 import { cbColor } from "../../lib/colorblind";
 import { useColorblindEnabled } from "../../lib/use-colorblind";
@@ -25,10 +26,12 @@ import {
   deltaComparisonLabel,
   formatBarHours,
   formatRangeLabel,
+  isoLocalDate,
   percentOf,
   rangeTitle,
   reportDigest,
   secondsToHours,
+  stepPeriod,
   weekdayLabel,
 } from "../../lib/report-math";
 import type { ReportProjectSlice, ReportRange } from "../../lib/ipc";
@@ -55,6 +58,11 @@ export function ReportsView({ density }: Props) {
     [projects],
   );
   const [range, setRange] = useState<ReportRange>("week");
+  const todayIso = isoLocalDate(new Date());
+  const [anchor, setAnchor] = useState(todayIso);
+  // The period after this one would start in the future, so this is the
+  // current one: "This week", and no stepping forward.
+  const isCurrent = stepPeriod(anchor, range, 1) > todayIso;
   const [tab, setTab] = useState<"summary" | "profitability" | "invoices">(
     "summary",
   );
@@ -71,6 +79,7 @@ export function ReportsView({ density }: Props) {
   const { rounding } = useRoundingPrefs();
   const { data, loading, error, refresh } = useReportSummary(range, {
     rounding,
+    anchor,
   });
 
   const buckets = useMemo(
@@ -185,13 +194,41 @@ export function ReportsView({ density }: Props) {
     <>
       <header className="view-head">
         <div>
-          <h2 className="view-title">{rangeTitle(range)}</h2>
-          <p className="view-sub">
-            {data ? formatRangeLabel(data) : ""}
-            {isRoundingActive(rounding) && (
-              <span className="rep-rounding-badge" title="Durations rounded">
-                {" · "}rounded to {roundingLabel(rounding.intervalMinutes)}
-              </span>
+          <h2 className="view-title">{rangeTitle(range, isCurrent)}</h2>
+          <p className="view-sub today-date-bar">
+            <button
+              type="button"
+              className="today-date-step"
+              aria-label="Previous period"
+              onClick={() => setAnchor(stepPeriod(anchor, range, -1))}
+            >
+              <Icon name="chevron-left" size={16} />
+            </button>
+            <span aria-live="polite">
+              {data ? formatRangeLabel(data) : ""}
+              {isRoundingActive(rounding) && (
+                <span className="rep-rounding-badge" title="Durations rounded">
+                  {" · "}rounded to {roundingLabel(rounding.intervalMinutes)}
+                </span>
+              )}
+            </span>
+            <button
+              type="button"
+              className="today-date-step"
+              aria-label="Next period"
+              onClick={() => setAnchor(stepPeriod(anchor, range, 1))}
+              disabled={isCurrent}
+            >
+              <Icon name="chevron-right" size={16} />
+            </button>
+            {!isCurrent && (
+              <button
+                type="button"
+                className="link-btn today-date-jump"
+                onClick={() => setAnchor(todayIso)}
+              >
+                Current
+              </button>
             )}
           </p>
         </div>

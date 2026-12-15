@@ -16,6 +16,7 @@ import {
   niceNum,
   percentOf,
   rangeTitle,
+  stepPeriod,
   reportDigest,
   secondsToHours,
   weekdayLabel,
@@ -185,7 +186,25 @@ describe("isToday / isFuture", () => {
   });
 });
 
+describe("stepPeriod", () => {
+  it("steps a week by seven days and keeps the weekday", () => {
+    expect(stepPeriod("2026-05-30", "week", -1)).toBe("2026-05-23");
+    expect(stepPeriod("2026-05-30", "week", 1)).toBe("2026-06-06");
+  });
+  it("snaps months, quarters and years to their first day", () => {
+    expect(stepPeriod("2026-03-31", "month", -1)).toBe("2026-02-01");
+    expect(stepPeriod("2026-01-15", "month", -1)).toBe("2025-12-01");
+    expect(stepPeriod("2026-05-30", "quarter", -1)).toBe("2026-01-01");
+    expect(stepPeriod("2026-05-30", "quarter", 1)).toBe("2026-07-01");
+    expect(stepPeriod("2026-05-30", "year", -1)).toBe("2025-01-01");
+  });
+});
+
 describe("rangeTitle / deltaComparisonLabel", () => {
+  it("drops 'This' when the period is not the current one", () => {
+    expect(rangeTitle("week", false)).toBe("Week");
+    expect(rangeTitle("year", false)).toBe("Year");
+  });
   it("uses week / month / quarter / year labels", () => {
     expect(rangeTitle("week")).toBe("This week");
     expect(rangeTitle("month")).toBe("This month");

@@ -44,7 +44,7 @@ describe("useReportSummary", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.data?.totalSeconds).toBe(3600);
     expect(result.current.error).toBeNull();
-    expect(fetchFn).toHaveBeenCalledWith("week", ROUNDING_OFF);
+    expect(fetchFn).toHaveBeenCalledWith("week", ROUNDING_OFF, undefined);
   });
 
   it("captures fetch errors", async () => {
@@ -118,8 +118,13 @@ describe("useReportSummary", () => {
     await waitFor(() => expect(result.current.data?.totalSeconds).toBe(10));
     rerender({ r: "month" as R });
     await waitFor(() => expect(result.current.data?.totalSeconds).toBe(20));
-    expect(fetchFn).toHaveBeenNthCalledWith(1, "week", ROUNDING_OFF);
-    expect(fetchFn).toHaveBeenNthCalledWith(2, "month", ROUNDING_OFF);
+    expect(fetchFn).toHaveBeenNthCalledWith(1, "week", ROUNDING_OFF, undefined);
+    expect(fetchFn).toHaveBeenNthCalledWith(
+      2,
+      "month",
+      ROUNDING_OFF,
+      undefined,
+    );
   });
 
   it("forwards the rounding preference to the fetch (#107)", async () => {
@@ -128,7 +133,26 @@ describe("useReportSummary", () => {
     renderHook(() =>
       useReportSummary("week", { enabled: true, fetch: fetchFn, rounding }),
     );
-    await waitFor(() => expect(fetchFn).toHaveBeenCalledWith("week", rounding));
+    await waitFor(() =>
+      expect(fetchFn).toHaveBeenCalledWith("week", rounding, undefined),
+    );
+  });
+
+  it("passes the anchor date through to the fetch (#349)", async () => {
+    const fetchFn = vi.fn().mockResolvedValue(sample(60));
+    const { result } = renderHook(() =>
+      useReportSummary("week", {
+        enabled: true,
+        fetch: fetchFn,
+        anchor: "2026-05-30",
+      }),
+    );
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchFn).toHaveBeenCalledWith(
+      "week",
+      expect.anything(),
+      "2026-05-30",
+    );
   });
 
   it("ignores stale responses when a newer request resolves first", async () => {
