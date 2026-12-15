@@ -118,8 +118,41 @@ const RANGE_LABEL: Record<ReportRange, string> = {
   year: "This year",
 };
 
-export function rangeTitle(range: ReportRange): string {
-  return RANGE_LABEL[range];
+const PERIOD_NOUN: Record<ReportRange, string> = {
+  week: "Week",
+  month: "Month",
+  quarter: "Quarter",
+  year: "Year",
+};
+
+/** "This week" for the period containing today, plain "Week" when stepped back. */
+export function rangeTitle(range: ReportRange, current = true): string {
+  return current ? RANGE_LABEL[range] : PERIOD_NOUN[range];
+}
+
+/**
+ * The anchor date one period before (`-1`) or after (`+1`) `anchor` (#349).
+ * Weeks keep the weekday; months, quarters and years snap to their first
+ * day so repeated steps never drift through short months.
+ */
+export function stepPeriod(
+  anchor: string,
+  range: ReportRange,
+  delta: -1 | 1,
+): string {
+  const [y, m, d] = anchor.split("-").map(Number) as [number, number, number];
+  switch (range) {
+    case "week":
+      return isoLocalDate(new Date(y, m - 1, d + 7 * delta));
+    case "month":
+      return isoLocalDate(new Date(y, m - 1 + delta, 1));
+    case "quarter":
+      return isoLocalDate(
+        new Date(y, Math.floor((m - 1) / 3) * 3 + 3 * delta, 1),
+      );
+    case "year":
+      return isoLocalDate(new Date(y + delta, 0, 1));
+  }
 }
 
 const RANGE_COMPARISON: Record<ReportRange, string> = {

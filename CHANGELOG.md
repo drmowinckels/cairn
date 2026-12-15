@@ -6,6 +6,13 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ## Unreleased
 
+### Added
+
+- **Reports can show an earlier period** (#349). Arrows beside the date
+  range step back a week, month, quarter or year at a time; the title drops
+  "This" while you are looking at the past, and a "Current" link brings you
+  back. The comparison ("vs last week") follows the period you are on.
+
 ### Fixed
 
 - `[privacy]` **The activity log no longer records a locked screen or idle

@@ -1195,14 +1195,25 @@ async fn fetch_report_rows(
     Ok(rows)
 }
 
+/// The local date a report is anchored on: today unless the user stepped to
+/// an earlier period (#349). `anchor` is `YYYY-MM-DD` in the user's calendar.
+fn report_anchor(anchor: Option<&str>) -> Result<NaiveDate, String> {
+    match anchor {
+        None => Ok(Local::now().date_naive()),
+        Some(date) => NaiveDate::parse_from_str(date, "%Y-%m-%d")
+            .map_err(|e| format!("invalid date '{date}': {e}")),
+    }
+}
+
 #[tauri::command]
 pub async fn report_summary(
     state: State<'_, AppState>,
     range: String,
     rounding: Option<Rounding>,
+    anchor: Option<String>,
 ) -> Result<ReportSummary, String> {
     let rounding = rounding.unwrap_or_default();
-    let anchor = Local::now().date_naive();
+    let anchor = report_anchor(anchor.as_deref())?;
     let now = Utc::now();
 
     let (start_day, end_day) = report_window(&range, anchor);
@@ -3005,6 +3016,18 @@ mod report_pure_tests {
     }
 
     #[test]
+    fn report_anchor_defaults_to_today_and_parses_or_rejects_a_date() {
+        assert_eq!(report_anchor(None), Ok(Local::now().date_naive()));
+        assert_eq!(
+            report_anchor(Some("2026-05-30")),
+            Ok(NaiveDate::from_ymd_opt(2026, 5, 30).unwrap())
+        );
+        assert!(report_anchor(Some("May 30"))
+            .unwrap_err()
+            .starts_with("invalid date 'May 30'"));
+    }
+
+    #[test]
     fn report_window_week_month_quarter_year() {
         let anchor = NaiveDate::from_ymd_opt(2026, 5, 30).unwrap(); // Saturday, Q2
         let (ws, we) = report_window("week", anchor);
@@ -3565,7 +3588,9 @@ mod tests {
     async fn report_summary_on_fresh_db_is_zero_with_full_day_buckets() {
         let (_dir, app, _db) = mock_app_with_db().await;
         let state = app.state::<crate::AppState>();
-        let summary = report_summary(state, "week".into(), None).await.unwrap();
+        let summary = report_summary(state, "week".into(), None, None)
+            .await
+            .unwrap();
         assert_eq!(summary.total_seconds, 0);
         assert_eq!(summary.prev_total_seconds, 0);
         assert_eq!(summary.by_day.len(), 7);
@@ -3590,7 +3615,9 @@ mod tests {
         .execute(&db.pool)
         .await
         .unwrap();
-        let summary = report_summary(state, "week".into(), None).await.unwrap();
+        let summary = report_summary(state, "week".into(), None, None)
+            .await
+            .unwrap();
         assert!(
             summary.total_seconds >= 3595,
             "the seeded ~1h entry is counted (got {})",
@@ -3625,7 +3652,9 @@ mod tests {
         .await
         .unwrap();
 
-        let summary = report_summary(state, "week".into(), None).await.unwrap();
+        let summary = report_summary(state, "week".into(), None, None)
+            .await
+            .unwrap();
         let slice = summary
             .by_project
             .iter()

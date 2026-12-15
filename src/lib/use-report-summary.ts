@@ -23,6 +23,8 @@ export interface UseReportSummaryOpts {
   enabled?: boolean;
   /** Per-entry rounding applied backend-side before aggregation (#107). */
   rounding?: Rounding;
+  /** Local date (YYYY-MM-DD) the period is anchored on; today when absent (#349). */
+  anchor?: string;
 }
 
 export function useReportSummary(
@@ -49,7 +51,7 @@ export function useReportSummary(
     const reqId = ++reqIdRef.current;
     setLoading(true);
     setError(null);
-    fetchFn(range, rounding)
+    fetchFn(range, rounding, opts.anchor)
       .then((result) => {
         if (reqIdRef.current !== reqId) return;
         setData(result);
@@ -63,7 +65,14 @@ export function useReportSummary(
     // Depend on rounding's primitive fields, not the object identity, so a
     // re-created `rounding` with unchanged values doesn't refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, fetchFn, range, rounding.intervalMinutes, rounding.mode]);
+  }, [
+    enabled,
+    fetchFn,
+    range,
+    rounding.intervalMinutes,
+    rounding.mode,
+    opts.anchor,
+  ]);
 
   useEffect(() => {
     load();
