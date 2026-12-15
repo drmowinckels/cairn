@@ -8,6 +8,13 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Fixed
 
+- `[privacy]` **The activity log no longer records a locked screen or idle
+  time** (#346). The lock screen and screensaver processes (`loginwindow`,
+  `ScreenSaverEngine`, `LockApp.exe`) are excluded on every install, before
+  any rule runs, so a locked Mac produces no span at all. And when the idle
+  detector reports you back, the open span is cut where idle began and
+  reopened when you returned, so the minutes before the lock kicked in are
+  not logged as work either. Nothing about the idle period is stored.
 - `[browser]` **macOS: the browser IPC socket moved again**, to
   `~/Library/Group Containers/ZA246B9H75.group.io.drmowinckels.cairn/ipc/sock`
   (#250). The App Group it previously used carried no Apple Team ID

@@ -92,6 +92,7 @@ librsvg2
 libwebkit
 libxss
 llvm-cov
+loginwindow
 LOCALAPPDATA
 lychee
 mermaid

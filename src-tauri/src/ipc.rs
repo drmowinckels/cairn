@@ -1518,7 +1518,11 @@ pub async fn set_activity_log_settings_impl(
         // Ignore "already running" so toggling retention while on doesn't fail.
         let _ = state
             .activity_recorder
-            .start_with_receiver(state.db.pool.clone(), state.stream.subscribe())
+            .start_with_receiver(
+                state.db.pool.clone(),
+                state.stream.subscribe(),
+                state.stream.subscribe_idle_resume(),
+            )
             .await;
     } else {
         state.activity_recorder.stop().await;
