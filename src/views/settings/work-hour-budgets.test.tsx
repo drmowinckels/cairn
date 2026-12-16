@@ -122,16 +122,14 @@ describe("WorkHourBudgetsPanel", () => {
     expect((add as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("blocks Add when the threshold is outside 1–100", async () => {
+  it("submits the warning threshold chosen from the select", async () => {
+    setBudget.mockResolvedValue([budget({ warnPercent: 90 })]);
     render(<WorkHourBudgetsPanel />);
     await userEvent.type(await screen.findByLabelText(/budget hours/i), "7.5");
-    const add = screen.getByRole("button", { name: /add budget/i });
-    expect((add as HTMLButtonElement).disabled).toBe(false);
-
-    const warn = screen.getByLabelText(/warn at percent/i);
-    await userEvent.clear(warn);
-    await userEvent.type(warn, "150");
-    expect((add as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.selectOptions(screen.getByLabelText(/^warn at$/i), "90");
+    await userEvent.click(screen.getByRole("button", { name: /add budget/i }));
+    await waitFor(() => expect(setBudget).toHaveBeenCalled());
+    expect(setBudget.mock.calls[0][0]).toMatchObject({ warnPercent: 90 });
   });
 
   it("blocks Add on a scoped budget until a scope is chosen", async () => {

@@ -67,6 +67,8 @@ export function parseHours(text: string): number | null {
  * pass it. Distinct from a project's estimate, which is a one-off total for
  * the whole job; these recur every period.
  */
+const WARN_PERCENTS = ["50", "60", "70", "75", "80", "90", "100"];
+
 export function WorkHourBudgetsPanel() {
   const { budgets, busy, error, saveBudget, removeBudget } = useBudgets();
   const [entities, setEntities] = useState<Entities>({
@@ -100,14 +102,8 @@ export function WorkHourBudgetsPanel() {
 
   const scopeOptions = entitiesFor(scopeType, entities);
   const minutes = parseHours(hours);
-  const warnNum = Number(warnPercent);
-  const warnValid =
-    warnPercent.trim() !== "" &&
-    Number.isInteger(warnNum) &&
-    warnNum >= 1 &&
-    warnNum <= 100;
   const scopeReady = scopeType === "workspace" || scopeId !== "";
-  const canAdd = !busy && minutes !== null && warnValid && scopeReady;
+  const canAdd = !busy && minutes !== null && scopeReady;
 
   const pickScope = (next: BudgetScopeType) => {
     setScopeType(next);
@@ -122,7 +118,7 @@ export function WorkHourBudgetsPanel() {
       scopeId: scopeType === "workspace" ? "" : scopeId,
       period,
       minutes: minutes!,
-      warnPercent: warnNum,
+      warnPercent: Number(warnPercent),
     }).then((ok) => {
       if (ok) setHours("");
     });
@@ -225,21 +221,22 @@ export function WorkHourBudgetsPanel() {
           className="field-input"
           aria-label="Budget hours"
           inputMode="decimal"
-          placeholder="7.5"
+          placeholder="Hours, e.g. 7.5 or 7:30"
           value={hours}
           onChange={(e) => setHours(e.target.value)}
         />
-        <input
+        <select
           className="field-input"
-          type="number"
-          min="1"
-          max="100"
-          step="1"
-          inputMode="numeric"
-          aria-label="Warn at percent"
+          aria-label="Warn at"
           value={warnPercent}
           onChange={(e) => setWarnPercent(e.target.value)}
-        />
+        >
+          {WARN_PERCENTS.map((p) => (
+            <option key={p} value={p}>
+              Warn at {p}% used
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           className="btn btn--primary btn--sm"
