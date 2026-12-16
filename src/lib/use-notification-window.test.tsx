@@ -164,8 +164,8 @@ describe("useNotificationWindow", () => {
   it("updates the suggestion from a live signal:match event", async () => {
     let emit: ((e: { payload: RuleMatchEvent }) => void) | undefined;
     const listen = vi.fn(
-      async (_name: string, cb: (e: { payload: RuleMatchEvent }) => void) => {
-        emit = cb;
+      async (name: string, cb: (e: { payload: RuleMatchEvent }) => void) => {
+        if (name === "signal:match") emit = cb;
         return () => {};
       },
     );
@@ -461,6 +461,138 @@ describe("useNotificationWindow", () => {
     await waitFor(() =>
       expect(err).toHaveBeenCalledWith(
         "pending_notification failed",
+        expect.any(Error),
+      ),
+    );
+    err.mockRestore();
+  });
+
+  function listenByName() {
+    const handlers: Record<string, (e: { payload: unknown }) => void> = {};
+    const listen = vi.fn(
+      async (name: string, cb: (e: { payload: unknown }) => void) => {
+        handlers[name] = cb;
+        return () => {};
+      },
+    );
+    return { listen, handlers };
+  }
+
+  it("a tracking-reminder event sets reminder and acks paint (#348)", async () => {
+    const { listen, handlers } = listenByName();
+    const painted = vi.fn().mockResolvedValue(undefined);
+    const opts = {
+      enabled: true,
+      listen: listen as never,
+      pendingNotification: vi.fn().mockResolvedValue(null) as never,
+      notificationWindowPainted: painted as never,
+    };
+    const { result } = renderHook(() => useNotificationWindow(opts));
+    await waitFor(() =>
+      expect(handlers["notify:tracking-reminder"]).toBeTypeOf("function"),
+    );
+    act(() => handlers["notify:tracking-reminder"]!({ payload: null }));
+    expect(result.current.reminder).toBe(true);
+    expect(result.current.suggestion).toBeNull();
+    await waitFor(() => expect(painted).toHaveBeenCalled());
+  });
+
+  it("startTracking() starts a blank manual timer and hides the window", async () => {
+    const { listen, handlers } = listenByName();
+    const start = vi.fn().mockResolvedValue({ id: "e1" });
+    const dismissFn = vi.fn().mockResolvedValue(undefined);
+    const opts = {
+      enabled: true,
+      listen: listen as never,
+      pendingNotification: vi.fn().mockResolvedValue(null) as never,
+      startEntry: start as never,
+      dismissSuggestionNotification: dismissFn as never,
+    };
+    const { result } = renderHook(() => useNotificationWindow(opts));
+    await waitFor(() =>
+      expect(handlers["notify:tracking-reminder"]).toBeTypeOf("function"),
+    );
+    act(() => handlers["notify:tracking-reminder"]!({ payload: null }));
+    await act(() => result.current.startTracking());
+    expect(start).toHaveBeenCalledWith({ projectId: null, source: "manual" });
+    expect(dismissFn).toHaveBeenCalledTimes(1);
+    expect(result.current.reminder).toBe(false);
+  });
+
+  it("startTracking() logs when start_entry or the dismiss rejects", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const opts = {
+      enabled: true,
+      listen: noopListen(),
+      pendingNotification: vi.fn().mockResolvedValue(null) as never,
+      startEntry: vi.fn().mockRejectedValue(new Error("db")) as never,
+      dismissSuggestionNotification: vi
+        .fn()
+        .mockRejectedValue(new Error("acl")) as never,
+    };
+    const { result } = renderHook(() => useNotificationWindow(opts));
+    await act(() => result.current.startTracking());
+    expect(err).toHaveBeenCalledTimes(2);
+    err.mockRestore();
+  });
+
+  it("dismissReminder() hides the window only when no suggestion is pending", async () => {
+    const { listen, handlers } = listenByName();
+    const dismissFn = vi.fn().mockResolvedValue(undefined);
+    const opts = {
+      enabled: true,
+      listen: listen as never,
+      pendingNotification: vi.fn().mockResolvedValue(null) as never,
+      dismissSuggestionNotification: dismissFn as never,
+    };
+    const { result } = renderHook(() => useNotificationWindow(opts));
+    await waitFor(() =>
+      expect(handlers["signal:match"]).toBeTypeOf("function"),
+    );
+    act(() => handlers["notify:tracking-reminder"]!({ payload: null }));
+    act(() => handlers["signal:match"]!({ payload: SUGGESTION }));
+    await act(() => result.current.dismissReminder());
+    expect(result.current.reminder).toBe(false);
+    expect(result.current.suggestion).toEqual(SUGGESTION);
+    expect(dismissFn).not.toHaveBeenCalled();
+
+    await act(() => result.current.dismiss());
+    act(() => handlers["notify:tracking-reminder"]!({ payload: null }));
+    await act(() => result.current.dismissReminder());
+    expect(dismissFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("dismissReminder() logs but does not throw if the hide fails", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const opts = {
+      enabled: true,
+      listen: noopListen(),
+      pendingNotification: vi.fn().mockResolvedValue(null) as never,
+      dismissSuggestionNotification: vi
+        .fn()
+        .mockRejectedValue(new Error("acl")) as never,
+    };
+    const { result } = renderHook(() => useNotificationWindow(opts));
+    await act(() => result.current.dismissReminder());
+    expect(err).toHaveBeenCalledTimes(1);
+    err.mockRestore();
+  });
+
+  it("logs a rejected tracking-reminder subscribe", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const listen = vi.fn(async (name: string) => {
+      if (name === "notify:tracking-reminder") throw new Error("acl");
+      return () => {};
+    });
+    const opts = {
+      enabled: true,
+      listen: listen as never,
+      pendingNotification: vi.fn().mockResolvedValue(null) as never,
+    };
+    renderHook(() => useNotificationWindow(opts));
+    await waitFor(() =>
+      expect(err).toHaveBeenCalledWith(
+        "notification: tracking-reminder listen failed",
         expect.any(Error),
       ),
     );

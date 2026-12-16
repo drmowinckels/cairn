@@ -470,6 +470,18 @@ fn show_suggestion_notification(
     ipc::show_suggestion_notification_impl(&app, &state, payload)
 }
 
+/// Show the working-hours "not tracking" reminder in the notify window
+/// (#99, #348). The popover decides *when* (its schedule and throttle are
+/// frontend preferences); this only puts the window on screen. Thin shim
+/// over the testable `ipc::show_tracking_reminder_impl`.
+#[tauri::command]
+fn show_tracking_reminder(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    ipc::show_tracking_reminder_impl(&app, &state)
+}
+
 /// The most recent suggestion-notification payload, or `None`. The
 /// notification window calls this on mount to cover the cold-start race
 /// where its webview wasn't yet listening when `show_suggestion_notification`
@@ -1108,6 +1120,7 @@ pub fn run() {
             idle_window_painted,
             about_window_painted,
             show_suggestion_notification,
+            show_tracking_reminder,
             pending_notification,
             dismiss_suggestion_notification,
             notification_window_painted,

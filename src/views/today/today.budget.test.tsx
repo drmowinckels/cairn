@@ -20,11 +20,6 @@ vi.mock("../../lib/use-suggestion", async (importOriginal) => {
   };
 });
 
-const reminder = { active: false, dismiss: vi.fn(), acknowledge: vi.fn() };
-vi.mock("../../lib/use-working-hours-reminder", () => ({
-  useWorkingHoursReminder: () => reminder,
-}));
-
 const budgets = {
   alert: null as unknown,
   statuses: [] as unknown[],
@@ -71,7 +66,6 @@ const OVER = {
 afterEach(() => {
   vi.clearAllMocks();
   budgets.alert = null;
-  reminder.active = false;
   suggestion.value = null;
 });
 
@@ -104,17 +98,5 @@ describe("TodayView budget banner (#307)", () => {
     renderToday();
     fireEvent.click(screen.getByRole("button", { name: /dismiss budget/i }));
     expect(budgets.dismiss).toHaveBeenCalledTimes(1);
-  });
-
-  it("yields to the working-hours reminder", () => {
-    // A reminder is about what to do next; a budget warning is information
-    // about what already happened, so it can wait a beat rather than stack.
-    budgets.alert = OVER;
-    reminder.active = true;
-    renderToday();
-    expect(screen.queryByRole("region", { name: /over budget/i })).toBeNull();
-    expect(
-      screen.getByRole("region", { name: /start tracking reminder/i }),
-    ).toBeTruthy();
   });
 });

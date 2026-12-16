@@ -15,6 +15,16 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Fixed
 
+- **The "remind me to track time" reminder now actually appears** (#348).
+  It used to render only inside the popover's Today tab, and only after
+  you had been away from the keyboard for the "idle before reminding"
+  minutes; coming back reset the idle clock and hid it again, so in
+  practice nobody ever saw it. It now shows in the same always-on-top
+  notification window as detection prompts, during your working hours
+  whenever no timer is running, no more often than the throttle. "Start
+  tracking" starts a blank timer. The idle setting is gone; a stored value
+  is ignored. The idle-time prompt (what to do with time you were away) is
+  a separate feature and is unchanged.
 - `[privacy]` **The activity log no longer records a locked screen or idle
   time** (#346). The lock screen and screensaver processes (`loginwindow`,
   `ScreenSaverEngine`, `LockApp.exe`) are excluded on every install, before

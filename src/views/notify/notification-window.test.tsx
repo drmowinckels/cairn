@@ -24,11 +24,22 @@ const AURORA: Project = {
   estimateHours: null,
 };
 
+const startTracking = vi.fn().mockResolvedValue(undefined);
+const dismissReminder = vi.fn().mockResolvedValue(undefined);
 let suggestion: RuleMatchEvent | null = SUGGESTION;
+let reminder = false;
 let projectsById: Record<string, Project> = { p1: AURORA };
 
 vi.mock("../../lib/use-notification-window", () => ({
-  useNotificationWindow: () => ({ suggestion, projectsById, confirm, dismiss }),
+  useNotificationWindow: () => ({
+    suggestion,
+    reminder,
+    projectsById,
+    confirm,
+    dismiss,
+    startTracking,
+    dismissReminder,
+  }),
 }));
 
 import { NotificationWindow } from "./notification-window";
@@ -43,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.clearAllMocks();
   suggestion = SUGGESTION;
+  reminder = false;
   projectsById = { p1: AURORA };
 });
 
@@ -108,5 +120,32 @@ describe("NotificationWindow", () => {
     render(<NotificationWindow />);
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(document.documentElement.dataset.textScale).toBe("xl");
+  });
+
+  it("renders the tracking reminder when no suggestion is pending (#348)", () => {
+    suggestion = null;
+    reminder = true;
+    render(<NotificationWindow />);
+    expect(
+      screen.getByRole("region", { name: /start tracking reminder/i }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /start tracking/i }));
+    expect(startTracking).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /^dismiss$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /dismiss reminder/i }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(dismissReminder).toHaveBeenCalledTimes(3);
+    expect(dismiss).not.toHaveBeenCalled();
+  });
+
+  it("a pending suggestion takes precedence over the reminder", () => {
+    reminder = true;
+    render(<NotificationWindow />);
+    expect(
+      screen.getByRole("region", { name: /auto-detected work/i }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("region", { name: /start tracking reminder/i }),
+    ).toBeNull();
   });
 });

@@ -60,7 +60,6 @@ function stubWorkingHours(
     setStartMinute: vi.fn(),
     setEndMinute: vi.fn(),
     setThrottleMinutes: vi.fn(),
-    setIdleMinutes: vi.fn(),
     ...overrides,
   };
 }
@@ -131,7 +130,6 @@ describe("WorkingHoursSection", () => {
     expect(
       (screen.getByLabelText(/working hours end/i) as HTMLInputElement).value,
     ).toBe("17:00");
-    expect(screen.getByLabelText(/idle before reminding/i)).toBeTruthy();
     expect(screen.getByLabelText(/reminder throttle/i)).toBeTruthy();
   });
 
@@ -204,19 +202,14 @@ describe("WorkingHoursSection", () => {
     expect(setEndMinute).not.toHaveBeenCalled();
   });
 
-  it("forwards idle and throttle selects", () => {
-    const setIdleMinutes = vi.fn();
+  it("forwards the throttle select", () => {
     const setThrottleMinutes = vi.fn();
     renderWith(
       stubWorkingHours(
         { ...WORKING_HOURS_OFF, enabled: true },
-        { setIdleMinutes, setThrottleMinutes },
+        { setThrottleMinutes },
       ),
     );
-    fireEvent.change(screen.getByLabelText(/idle before reminding/i), {
-      target: { value: "15" },
-    });
-    expect(setIdleMinutes).toHaveBeenCalledWith(15);
     fireEvent.change(screen.getByLabelText(/reminder throttle/i), {
       target: { value: "60" },
     });

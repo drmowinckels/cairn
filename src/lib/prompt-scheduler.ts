@@ -104,21 +104,6 @@ export function decidePrompt(
   return "prompt";
 }
 
-/**
- * #99 idle trigger: offer tracking only when the OS reports idle past the
- * threshold AND no timer is running. `idleSeconds == null` means the host
- * can't report idle — treated as "not idle" so we never prompt blind.
- */
-export function idleTrigger(
-  idleSeconds: number | null,
-  thresholdSeconds: number,
-  isTracking: boolean,
-): boolean {
-  if (isTracking) return false;
-  if (idleSeconds === null) return false;
-  return idleSeconds >= thresholdSeconds;
-}
-
 /** Local minute-of-day for a `Date` (defaults to now). */
 export function minuteOfDay(date: Date = new Date()): number {
   return date.getHours() * 60 + date.getMinutes();

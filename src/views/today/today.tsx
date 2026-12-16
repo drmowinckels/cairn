@@ -56,7 +56,6 @@ import {
   WORKING_HOURS_OFF,
   type WorkingHours,
 } from "../../lib/use-working-hours";
-import { useWorkingHoursReminder } from "../../lib/use-working-hours-reminder";
 import { useBudgetAlerts } from "../../lib/use-budget-alerts";
 import { BudgetBanner } from "./budget-banner";
 import { useWorkdayReview } from "../../lib/use-workday-review";
@@ -83,7 +82,6 @@ import { useActivityLog } from "../../lib/use-activity-log";
 import { useMinuteClock } from "../../lib/use-minute-clock";
 import { SuggestWhy } from "./suggest-why";
 import { UpcomingList, type UpcomingEvent } from "./upcoming-list";
-import { WorkingHoursReminder } from "./working-hours-reminder";
 import { WorkdayReviewBanner } from "./workday-review-banner";
 import {
   isoToLocal,
@@ -384,19 +382,7 @@ export function TodayView({
       .catch((e) => console.error("start failed", e));
   };
 
-  // #99 working-hours reminder: when idle during configured hours with no
-  // timer running, offer to start tracking. Only offers — the user's tap
-  // starts a blank timer they then fill in (suggestion ≠ auto-log).
-  const reminder = useWorkingHoursReminder({ workingHours });
   const budgets = useBudgetAlerts();
-
-  const onReminderStart = useCallback(() => {
-    reminder.acknowledge();
-    timer
-      .start({ projectId: null, description: "" })
-      .then(() => today.refresh())
-      .catch((e) => console.error("start failed", e));
-  }, [reminder, timer, today]);
 
   const todayEntries = today.entries;
   const projectsById = useMemo(() => projectById(projects), [projects]);
@@ -973,21 +959,9 @@ export function TodayView({
 
       {/* Idle resolution now lives in the dedicated idle window (#93). */}
 
-      {reminder.active && !timer.running && !suggestion && (
-        <WorkingHoursReminder
-          style={bannerStyle}
-          announce={announce}
-          onStart={onReminderStart}
-          onDismiss={reminder.dismiss}
-        />
-      )}
-
-      {/* Yields to the working-hours reminder above rather than stacking —
-          only relevant for the brief window where both hooks' independent
-          polls could momentarily agree, since their trigger windows are
-          otherwise adjacent, not overlapping (both anchored on the same
-          `workingHours.endMinute`). */}
-      {isToday && workdayReview.active && !suggestion && !reminder.active && (
+      {/* The working-hours reminder (#99) shows in the notify window, not
+          here (#348). */}
+      {isToday && workdayReview.active && !suggestion && (
         <WorkdayReviewBanner
           style={bannerStyle}
           announce={announce}
@@ -996,20 +970,17 @@ export function TodayView({
         />
       )}
 
-      {/* Budgets yield to every other banner (#307): a suggestion or a
-          reminder is about what to do next, while a budget warning is
-          information about what already happened — it can wait a beat. */}
-      {budgets.alert &&
-        !suggestion &&
-        !reminder.active &&
-        !workdayReview.active && (
-          <BudgetBanner
-            status={budgets.alert}
-            style={bannerStyle}
-            announce={announce}
-            onDismiss={budgets.dismiss}
-          />
-        )}
+      {/* Budgets yield to every other banner (#307): a suggestion is about
+          what to do next, while a budget warning is information about what
+          already happened — it can wait a beat. */}
+      {budgets.alert && !suggestion && !workdayReview.active && (
+        <BudgetBanner
+          status={budgets.alert}
+          style={bannerStyle}
+          announce={announce}
+          onDismiss={budgets.dismiss}
+        />
+      )}
 
       {timer.error && (
         <ErrorBanner

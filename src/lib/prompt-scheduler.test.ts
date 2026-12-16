@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   decidePrompt,
-  idleTrigger,
   minuteOfDay,
   SCHEDULE_OFF,
   type PromptSchedule,
@@ -128,25 +127,6 @@ describe("decidePrompt", () => {
     expect(decidePrompt(on({ startMinute: -100, endMinute: -10 }), base)).toBe(
       "outside-window",
     );
-  });
-});
-
-describe("idleTrigger", () => {
-  it("fires when idle past the threshold and not tracking", () => {
-    expect(idleTrigger(300, 300, false)).toBe(true);
-    expect(idleTrigger(600, 300, false)).toBe(true);
-  });
-
-  it("does not fire below the threshold", () => {
-    expect(idleTrigger(299, 300, false)).toBe(false);
-  });
-
-  it("does not fire while a timer is running", () => {
-    expect(idleTrigger(999, 300, true)).toBe(false);
-  });
-
-  it("does not fire when idle can't be reported", () => {
-    expect(idleTrigger(null, 300, false)).toBe(false);
   });
 });
 

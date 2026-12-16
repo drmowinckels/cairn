@@ -11,6 +11,7 @@ import {
 } from "./ipc";
 import type { Project, RuleMatchEvent } from "./types";
 import { DEFAULT_SNOOZE_SECONDS, SIGNAL_MATCH_EVENT } from "./use-suggestion";
+import { TRACKING_REMINDER_EVENT } from "./use-working-hours-reminder";
 
 export interface UseNotificationWindowOpts {
   enabled?: boolean;
@@ -29,6 +30,13 @@ export interface UseNotificationWindowOpts {
 export interface UseNotificationWindow {
   /** The suggestion to render, or null when nothing is pending. */
   suggestion: RuleMatchEvent | null;
+  /** The working-hours "not tracking" reminder is pending (#348). A
+   *  suggestion, when present, is rendered instead. */
+  reminder: boolean;
+  /** Start a blank timer from the reminder, then hide the window. */
+  startTracking: () => Promise<void>;
+  /** Dismiss the reminder; hides the window unless a suggestion is pending. */
+  dismissReminder: () => Promise<void>;
   /** Live project lookup so the notification can resolve the matched
    *  project's name/color for its chip. */
   projectsById: Record<string, Project>;
@@ -71,6 +79,7 @@ export function useNotificationWindow(
   );
 
   const [suggestion, setSuggestion] = useState<RuleMatchEvent | null>(null);
+  const [reminder, setReminder] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
 
   useEffect(() => {
@@ -102,9 +111,22 @@ export function useNotificationWindow(
         console.error("notification: signal:match listen failed", e),
       );
 
+    let unlistenReminder: UnlistenFn | null = null;
+    void listenFn<null>(TRACKING_REMINDER_EVENT, () => setReminder(true))
+      .then((un) => {
+        if (cancelled) {
+          un();
+        } else {
+          unlistenReminder = un;
+        }
+      })
+      .catch((e) =>
+        console.error("notification: tracking-reminder listen failed", e),
+      );
     return () => {
       cancelled = true;
       if (unlisten) unlisten();
+      if (unlistenReminder) unlistenReminder();
     };
   }, [enabled, listenFn, fetchPending]);
 
@@ -129,14 +151,14 @@ export function useNotificationWindow(
   // watchdog poised to hide it, so a webview that never renders can't
   // become an invisible input trap.
   useEffect(() => {
-    if (!enabled || !suggestion) return;
+    if (!enabled || !(suggestion || reminder)) return;
     const raf = requestAnimationFrame(() => {
       void notifyPainted().catch((e) =>
         console.error("notification_window_painted failed", e),
       );
     });
     return () => cancelAnimationFrame(raf);
-  }, [enabled, suggestion, notifyPainted]);
+  }, [enabled, suggestion, reminder, notifyPainted]);
 
   const projectsById = useMemo(
     () => Object.fromEntries(projects.map((p) => [p.id, p])),
@@ -146,6 +168,7 @@ export function useNotificationWindow(
   const dismiss = useCallback(async () => {
     const current = suggestion;
     setSuggestion(null);
+    setReminder(false);
     if (current) {
       try {
         await snooze(current.ruleId, snoozeSeconds);
@@ -164,6 +187,7 @@ export function useNotificationWindow(
     if (!suggestion) return;
     const current = suggestion;
     setSuggestion(null);
+    setReminder(false);
     try {
       await start({
         projectId: current.project ?? null,
@@ -181,5 +205,38 @@ export function useNotificationWindow(
     }
   }, [suggestion, start, dismissFn]);
 
-  return { suggestion, projectsById, confirm, dismiss };
+  const dismissReminder = useCallback(async () => {
+    setReminder(false);
+    if (suggestion) return;
+    try {
+      await dismissFn();
+    } catch (e) {
+      console.error("dismiss_suggestion_notification failed", e);
+    }
+  }, [suggestion, dismissFn]);
+
+  const startTracking = useCallback(async () => {
+    setReminder(false);
+    setSuggestion(null);
+    try {
+      await start({ projectId: null, source: "manual" });
+    } catch (e) {
+      console.error("useNotificationWindow: reminder start_entry failed", e);
+    }
+    try {
+      await dismissFn();
+    } catch (e) {
+      console.error("dismiss_suggestion_notification failed", e);
+    }
+  }, [start, dismissFn]);
+
+  return {
+    suggestion,
+    reminder,
+    projectsById,
+    confirm,
+    dismiss,
+    startTracking,
+    dismissReminder,
+  };
 }

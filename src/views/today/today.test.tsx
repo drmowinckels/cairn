@@ -52,17 +52,6 @@ vi.mock("../../lib/use-workday-review", () => ({
   }),
 }));
 
-// Deterministic control over the #99 working-hours reminder, only needed to
-// exercise the two banners' mutual-exclusion guard — off in every other test.
-let workingHoursReminderActive = false;
-vi.mock("../../lib/use-working-hours-reminder", () => ({
-  useWorkingHoursReminder: () => ({
-    active: workingHoursReminderActive,
-    dismiss: vi.fn(),
-    acknowledge: vi.fn(),
-  }),
-}));
-
 import { TodayView } from "./index";
 
 interface RenderArgs {
@@ -90,7 +79,6 @@ afterEach(() => {
   vi.clearAllMocks();
   suggestionOverride = SUGGESTION_FIXTURE;
   workdayReviewActive = false;
-  workingHoursReminderActive = false;
   window.localStorage.clear();
 });
 
@@ -856,34 +844,6 @@ describe("TodayView (inside Tauri — running entry from backend)", () => {
         screen.queryByRole("region", { name: /workday review reminder/i }),
       ).toBeNull(),
     );
-  });
-
-  it("Workday in Review banner yields to the working-hours reminder rather than stacking", async () => {
-    workdayReviewActive = true;
-    workingHoursReminderActive = true;
-    suggestionOverride = null;
-    const invoke = vi.fn(async (cmd: string) => {
-      if (cmd === "current_running") return null;
-      if (cmd === "list_day") return [];
-      if (cmd === "list_projects") return [];
-      if (cmd === "get_activity_log_settings")
-        return { enabled: true, retentionDays: 7, minSpanMinutes: 5 };
-      if (cmd === "list_activity_log") return [];
-      return null;
-    });
-    vi.doMock("@tauri-apps/api/core", () => ({ invoke }));
-    const { TodayView } = await import("./today");
-    render(
-      <TodayView
-        density="comfy"
-        layoutVariant="default"
-        onOpenRule={vi.fn()}
-      />,
-    );
-    await screen.findByRole("region", { name: /start tracking reminder/i });
-    expect(
-      screen.queryByRole("region", { name: /workday review reminder/i }),
-    ).toBeNull();
   });
 
   it("Workday in Review banner is an assertive live region (not a dialog) when detectionPrompts=notification", async () => {

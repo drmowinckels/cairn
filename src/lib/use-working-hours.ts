@@ -6,20 +6,14 @@ const STORAGE_KEY = "cairn:working-hours:v1";
 const MINUTES_PER_DAY = 24 * 60;
 
 /**
- * The working-hours reminder pref (#99): persisted {@link PromptSchedule}
- * plus the idle threshold that arms the reminder. Off by default — Cairn
- * must not nag out of the box. localStorage-backed, same pattern as the
- * rounding and tray prefs.
+ * The working-hours reminder pref (#99): a persisted {@link PromptSchedule}.
+ * Off by default — Cairn must not nag out of the box. localStorage-backed,
+ * same pattern as the rounding and tray prefs. Older stored values carry an
+ * `idleMinutes` field; it is ignored (#348).
  */
-export interface WorkingHours extends PromptSchedule {
-  /** Minutes of no input before the reminder is eligible to fire. */
-  idleMinutes: number;
-}
+export type WorkingHours = PromptSchedule;
 
-export const WORKING_HOURS_OFF: WorkingHours = {
-  ...SCHEDULE_OFF,
-  idleMinutes: 10,
-};
+export const WORKING_HOURS_OFF: WorkingHours = SCHEDULE_OFF;
 
 function clampMinuteOfDay(n: unknown, fallback: number): number {
   return typeof n === "number" && Number.isFinite(n)
@@ -52,10 +46,6 @@ function read(): WorkingHours {
         parsed.throttleMinutes,
         WORKING_HOURS_OFF.throttleMinutes,
       ),
-      idleMinutes: clampPositive(
-        parsed.idleMinutes,
-        WORKING_HOURS_OFF.idleMinutes,
-      ),
     };
   } catch {
     return WORKING_HOURS_OFF;
@@ -68,7 +58,6 @@ export interface UseWorkingHours {
   setStartMinute: (minute: number) => void;
   setEndMinute: (minute: number) => void;
   setThrottleMinutes: (minutes: number) => void;
-  setIdleMinutes: (minutes: number) => void;
 }
 
 export function useWorkingHours(): UseWorkingHours {
@@ -106,11 +95,6 @@ export function useWorkingHours(): UseWorkingHours {
       update({ throttleMinutes: Math.max(1, Math.floor(minutes)) }),
     [update],
   );
-  const setIdleMinutes = useCallback(
-    (minutes: number) =>
-      update({ idleMinutes: Math.max(1, Math.floor(minutes)) }),
-    [update],
-  );
 
   return {
     workingHours,
@@ -118,6 +102,5 @@ export function useWorkingHours(): UseWorkingHours {
     setStartMinute,
     setEndMinute,
     setThrottleMinutes,
-    setIdleMinutes,
   };
 }

@@ -700,6 +700,13 @@ export async function showSuggestionNotification(
   await invoke("show_suggestion_notification", { payload });
 }
 
+/** Show the working-hours "not tracking" reminder in the notify window
+ *  (#99, #348). The popover's `useWorkingHoursReminder` decides when. */
+export async function showTrackingReminder(): Promise<void> {
+  if (!inTauri) return;
+  await invoke("show_tracking_reminder");
+}
+
 /** The most recent suggestion-notification payload, or `null`. The
  *  notification window fetches this on mount to cover the cold-start race
  *  where its webview wasn't yet listening when `showSuggestionNotification`
