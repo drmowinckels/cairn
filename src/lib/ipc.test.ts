@@ -106,6 +106,13 @@ describe("ipc helpers (inside Tauri)", () => {
     expect(invokeMock).toHaveBeenCalledWith("dismiss_suggestion_notification");
   });
 
+  it("showTrackingReminder invokes the reminder command (#348)", async () => {
+    invokeMock.mockResolvedValue(undefined);
+    const { showTrackingReminder } = await import("./ipc");
+    await showTrackingReminder();
+    expect(invokeMock).toHaveBeenCalledWith("show_tracking_reminder");
+  });
+
   it("notificationWindowPainted invokes the paint-ack command (#267)", async () => {
     invokeMock.mockResolvedValue(undefined);
     const { notificationWindowPainted } = await import("./ipc");
@@ -896,6 +903,12 @@ describe("ipc helpers (outside Tauri)", () => {
   it("dismissSuggestionNotification short-circuits without the backend (#267)", async () => {
     const { dismissSuggestionNotification } = await import("./ipc");
     await dismissSuggestionNotification();
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("showTrackingReminder short-circuits without the backend (#348)", async () => {
+    const { showTrackingReminder } = await import("./ipc");
+    await showTrackingReminder();
     expect(invokeMock).not.toHaveBeenCalled();
   });
 
