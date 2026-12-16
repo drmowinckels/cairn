@@ -182,7 +182,6 @@ const DETECTION_OPTIONS: Array<{ value: DetectionPrompts; label: string }> = [
 ];
 
 const REMINDER_THROTTLES = [15, 30, 60, 120];
-const REMINDER_IDLE_MINUTES = [5, 10, 15, 30];
 const TASK_SWITCH_DWELLS = [30, 60, 120, 300];
 
 /** minutes-since-midnight → the 24-hour `HH:MM` a `TimeField` takes. */
@@ -822,9 +821,9 @@ interface WorkingHoursSectionProps {
 
 /**
  * The #99 working-hours reminder controls. Off by default. When on, Cairn
- * shows a subtle, non-modal prompt to start tracking when the user is idle
- * during these hours with no timer running — gated by the throttle so it
- * never nags. It only offers; the user's tap starts the timer.
+ * shows a "Not tracking" notification during these hours whenever no timer
+ * is running — gated by the throttle so it never nags. It only offers; the
+ * user's tap starts the timer.
  */
 function WorkingHoursSection({ workingHours }: WorkingHoursSectionProps) {
   const { workingHours: cfg } = workingHours;
@@ -832,8 +831,8 @@ function WorkingHoursSection({ workingHours }: WorkingHoursSectionProps) {
     <section className="settings-block" aria-label="Working-hours reminder">
       <h3 className="settings-h">Reminders</h3>
       <p className="settings-sub">
-        When you're idle during your working hours with no timer running, Cairn
-        can offer to start tracking. It only suggests — nothing is logged until
+        During your working hours, whenever no timer is running, Cairn can
+        remind you to start tracking. It only suggests — nothing is logged until
         you tap.
       </p>
 
@@ -878,26 +877,6 @@ function WorkingHoursSection({ workingHours }: WorkingHoursSectionProps) {
                 if (m !== null) workingHours.setEndMinute(m);
               }}
             />
-          </SetRow>
-
-          <SetRow
-            label="Idle before reminding"
-            hint="How long with no input before a reminder is eligible."
-          >
-            <select
-              className="field-input"
-              aria-label="Idle before reminding"
-              value={cfg.idleMinutes}
-              onChange={(e) =>
-                workingHours.setIdleMinutes(Number(e.target.value))
-              }
-            >
-              {REMINDER_IDLE_MINUTES.map((m) => (
-                <option key={m} value={m}>
-                  {m} min
-                </option>
-              ))}
-            </select>
           </SetRow>
 
           <SetRow

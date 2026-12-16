@@ -2527,6 +2527,39 @@ pub fn show_suggestion_notification_impl<R: tauri::Runtime>(
 /// `pending_idle`, minus that command's "is a timer running" staleness
 /// gate — a stale suggestion is harmless here (the user just dismisses or
 /// ignores it; "suggestion ≠ auto-log").
+/// Event the notify window listens to for the working-hours reminder
+/// (#99, #348). No payload: the reminder has nothing to say but "not
+/// tracking".
+pub const EVENT_TRACKING_REMINDER: &str = "notify:tracking-reminder";
+
+/// Show the "not tracking" reminder in the notify window. Reuses the
+/// suggestion window and its paint watchdog; the frontend keeps a pending
+/// suggestion on top when both are present.
+pub fn show_tracking_reminder_impl<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    state: &AppState,
+) -> Result<(), String> {
+    let Some(win) = app.get_webview_window(crate::signals::fanout::NOTIFY_LABEL) else {
+        return Err("notification window missing".to_string());
+    };
+    if !state
+        .notify_currently_shown
+        .load(std::sync::atomic::Ordering::SeqCst)
+    {
+        crate::signals::fanout::show_notify_with_watchdog(
+            app,
+            &win,
+            crate::signals::fanout::OVERLAY_PAINT_WATCHDOG_TIMEOUT,
+        );
+    }
+    app.emit_to(
+        crate::signals::fanout::NOTIFY_LABEL,
+        EVENT_TRACKING_REMINDER,
+        (),
+    )
+    .map_err(|e| e.to_string())
+}
+
 pub async fn pending_notification_impl(
     state: &AppState,
 ) -> Result<Option<crate::rules::RuleMatch>, String> {
@@ -10477,6 +10510,34 @@ mod budget_tests {
         .visible(false)
         .build()
         .expect("notify window builds")
+    }
+
+    #[tokio::test]
+    async fn show_tracking_reminder_errors_when_window_is_missing() {
+        let (_dir, app, _db) = mock_app_with_db().await;
+        let state = app.state::<AppState>();
+        assert_eq!(
+            show_tracking_reminder_impl(app.handle(), &state),
+            Err("notification window missing".to_string())
+        );
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[tokio::test]
+    async fn show_tracking_reminder_shows_once_and_reuses_a_visible_window() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let (_dir, app, _db) = mock_app_with_db().await;
+        let win = notify_window_for_test(app.handle()).await;
+        let state = app.state::<AppState>();
+
+        show_tracking_reminder_impl(app.handle(), &state).expect("shows cleanly");
+        assert!(win.is_visible().unwrap(), "window is shown");
+        assert_eq!(state.notify_show_gen.load(SeqCst), 1);
+
+        // Already visible (a suggestion or an earlier reminder): only the
+        // event is re-sent, the watchdog generation does not move.
+        show_tracking_reminder_impl(app.handle(), &state).expect("re-shows cleanly");
+        assert_eq!(state.notify_show_gen.load(SeqCst), 1);
     }
 
     #[tokio::test]

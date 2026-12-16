@@ -19,13 +19,11 @@ describe("useWorkingHours", () => {
     act(() => result.current.setStartMinute(8 * 60));
     act(() => result.current.setEndMinute(16 * 60));
     act(() => result.current.setThrottleMinutes(45));
-    act(() => result.current.setIdleMinutes(15));
     expect(result.current.workingHours).toEqual({
       enabled: true,
       startMinute: 8 * 60,
       endMinute: 16 * 60,
       throttleMinutes: 45,
-      idleMinutes: 15,
     });
     const stored = JSON.parse(window.localStorage.getItem(KEY) ?? "{}");
     expect(stored.enabled).toBe(true);
@@ -46,7 +44,8 @@ describe("useWorkingHours", () => {
     const { result } = renderHook(() => useWorkingHours());
     expect(result.current.workingHours.enabled).toBe(true);
     expect(result.current.workingHours.startMinute).toBe(600);
-    expect(result.current.workingHours.idleMinutes).toBe(5);
+    // A pre-#348 store still carries `idleMinutes`; it is dropped on read.
+    expect(result.current.workingHours).not.toHaveProperty("idleMinutes");
   });
 
   it("falls back for malformed (valid JSON, invalid fields)", () => {
@@ -69,9 +68,6 @@ describe("useWorkingHours", () => {
     expect(result.current.workingHours.throttleMinutes).toBe(
       WORKING_HOURS_OFF.throttleMinutes,
     );
-    expect(result.current.workingHours.idleMinutes).toBe(
-      WORKING_HOURS_OFF.idleMinutes,
-    );
   });
 
   it("falls back to off when JSON is corrupt", () => {
@@ -85,10 +81,8 @@ describe("useWorkingHours", () => {
     act(() => result.current.setStartMinute(-50));
     act(() => result.current.setEndMinute(99_999));
     act(() => result.current.setThrottleMinutes(0));
-    act(() => result.current.setIdleMinutes(0));
     expect(result.current.workingHours.startMinute).toBe(0);
     expect(result.current.workingHours.endMinute).toBe(24 * 60);
     expect(result.current.workingHours.throttleMinutes).toBe(1);
-    expect(result.current.workingHours.idleMinutes).toBe(1);
   });
 });

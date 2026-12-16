@@ -18,6 +18,7 @@ import { useWorkdayReviewPrefs } from "../../lib/use-workday-review-prefs";
 import { useTaskSwitchPrefs } from "../../lib/use-task-switch-prefs";
 import { useRequiredFieldsPrefs } from "../../lib/use-required-fields-prefs";
 import { useSuggestionNotifier } from "../../lib/use-suggestion-notifier";
+import { useWorkingHoursReminder } from "../../lib/use-working-hours-reminder";
 import { useUpdatePrefs } from "../../lib/use-update-prefs";
 import { useUpdateCheck } from "../../lib/use-update-check";
 import { useTimer } from "../../lib/use-timer";
@@ -137,6 +138,11 @@ function PopoverShell({
   useSuggestionNotifier({
     enabled: a11y.detectionPrompts === "notification",
   });
+
+  // The working-hours reminder (#99) also lives here, for the same reason
+  // and one more: a reminder to open Cairn is useless inside Cairn, so it
+  // shows in the notify window whether or not the popover is open (#348).
+  useWorkingHoursReminder({ workingHours: workingHours.workingHours });
 
   // Clear any stale palette-action error when the palette reopens —
   // the user is starting a fresh attempt.

@@ -22,19 +22,72 @@ import { SuggestWhy } from "../today/suggest-why";
  */
 export function NotificationWindow() {
   useApplyA11yChrome();
-  const { suggestion, projectsById, confirm, dismiss } =
-    useNotificationWindow();
+  const {
+    suggestion,
+    reminder,
+    projectsById,
+    confirm,
+    dismiss,
+    startTracking,
+    dismissReminder,
+  } = useNotificationWindow();
+  const showReminder = !suggestion && reminder;
 
   // Escape dismisses (and snoozes), same as the inline banner's keyboard
   // affordance — but no focus trap: Tab moves through the two buttons in
   // natural document order and can leave the window entirely.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") void dismiss();
+      if (e.key === "Escape") {
+        void (showReminder ? dismissReminder() : dismiss());
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dismiss]);
+  }, [dismiss, dismissReminder, showReminder]);
+
+  if (showReminder) {
+    // The working-hours reminder (#99, #348): same window, same chrome, but
+    // it offers a blank timer rather than a detected project.
+    return (
+      <section
+        className="idle-win notify-win"
+        aria-label="Start tracking reminder"
+        aria-live="polite"
+      >
+        <div className="suggest-head">
+          <Icon name="moon" size={13} />
+          <span>Not tracking</span>
+          <button
+            className="suggest-x"
+            aria-label="Dismiss reminder"
+            onClick={() => void dismissReminder()}
+          >
+            <Icon name="x" size={12} />
+          </button>
+        </div>
+        <div className="suggest-body">
+          It&apos;s your working hours and no timer is running.
+        </div>
+        <div className="suggest-actions">
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => void startTracking()}
+          >
+            <Icon name="play" size={13} /> Start tracking
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => void dismissReminder()}
+          >
+            Dismiss
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   if (!suggestion) {
     // Nothing pending yet (the cold-start race before `pending_notification`
