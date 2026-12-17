@@ -271,7 +271,7 @@ body {
   font-size: var(--font-small);
   font-weight: 500;
   color: var(--ink-mute);
-  padding: 10px 10px 12px;
+  padding: 10px 8px 12px;
   border-bottom: 1.5px solid transparent;
   margin-bottom: -0.5px;
   cursor: default;

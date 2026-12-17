@@ -398,46 +398,25 @@ function PopoverShell({
       </header>
 
       <div className="pop-nav" role="tablist" aria-label="Cairn views">
-        <NavTab
-          view="today"
-          current={view}
-          onSelect={setView}
-          icon="today"
-          label="Today"
-        />
+        <NavTab view="today" current={view} onSelect={setView} label="Today" />
         <NavTab
           view="reports"
           current={view}
           onSelect={setView}
-          icon="reports"
           label="Reports"
         />
-        <NavTab
-          view="rules"
-          current={view}
-          onSelect={setView}
-          icon="rules"
-          label="Rules"
-        />
-        <NavTab
-          view="data"
-          current={view}
-          onSelect={setView}
-          icon="folder"
-          label="Data"
-        />
+        <NavTab view="rules" current={view} onSelect={setView} label="Rules" />
+        <NavTab view="data" current={view} onSelect={setView} label="Data" />
         <NavTab
           view="settings"
           current={view}
           onSelect={setView}
-          icon="settings"
           label="Settings"
         />
         <NavTab
           view="extensions"
           current={view}
           onSelect={setView}
-          icon="grid"
           label="Extensions"
         />
         <span className="nav-spacer" />
@@ -583,7 +562,6 @@ interface NavTabProps {
   view: View;
   current: View;
   onSelect: (v: View) => void;
-  icon: "today" | "reports" | "rules" | "folder" | "settings" | "grid";
   label: string;
 }
 
@@ -613,7 +591,7 @@ function CairnMark() {
   );
 }
 
-function NavTab({ view, current, onSelect, icon, label }: NavTabProps) {
+function NavTab({ view, current, onSelect, label }: NavTabProps) {
   const active = view === current;
   return (
     <button
@@ -622,7 +600,7 @@ function NavTab({ view, current, onSelect, icon, label }: NavTabProps) {
       className={`pop-nav-btn${active ? " is-on" : ""}`}
       onClick={() => onSelect(view)}
     >
-      <Icon name={icon} size={13} /> {label}
+      {label}
     </button>
   );
 }
