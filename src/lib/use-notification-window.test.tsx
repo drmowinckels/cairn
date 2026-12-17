@@ -497,6 +497,38 @@ describe("useNotificationWindow", () => {
     await waitFor(() => expect(painted).toHaveBeenCalled());
   });
 
+  it("loads the project list for the reminder and starts on the chosen one", async () => {
+    const { listen, handlers } = listenByName();
+    const start = vi.fn().mockResolvedValue({ id: "e1" });
+    const archived = { ...PROJECT, id: "p0", name: "Old", archived: true };
+    const zeta = { ...PROJECT, id: "p2", name: "Zeta" };
+    const opts = {
+      enabled: true,
+      listen: listen as never,
+      pendingNotification: vi.fn().mockResolvedValue(null) as never,
+      listProjects: vi
+        .fn()
+        .mockResolvedValue([zeta, archived, PROJECT]) as never,
+      startEntry: start as never,
+      dismissSuggestionNotification: vi
+        .fn()
+        .mockResolvedValue(undefined) as never,
+    };
+    const { result } = renderHook(() => useNotificationWindow(opts));
+    await waitFor(() =>
+      expect(handlers["notify:tracking-reminder"]).toBeTypeOf("function"),
+    );
+    act(() => handlers["notify:tracking-reminder"]!({ payload: null }));
+    await waitFor(() =>
+      expect(result.current.projects.map((p) => p.name)).toEqual([
+        "Aurora",
+        "Zeta",
+      ]),
+    );
+    await act(() => result.current.startTracking("p2"));
+    expect(start).toHaveBeenCalledWith({ projectId: "p2", source: "manual" });
+  });
+
   it("startTracking() starts a blank manual timer and hides the window", async () => {
     const { listen, handlers } = listenByName();
     const start = vi.fn().mockResolvedValue({ id: "e1" });
@@ -513,7 +545,7 @@ describe("useNotificationWindow", () => {
       expect(handlers["notify:tracking-reminder"]).toBeTypeOf("function"),
     );
     act(() => handlers["notify:tracking-reminder"]!({ payload: null }));
-    await act(() => result.current.startTracking());
+    await act(() => result.current.startTracking(null));
     expect(start).toHaveBeenCalledWith({ projectId: null, source: "manual" });
     expect(dismissFn).toHaveBeenCalledTimes(1);
     expect(result.current.reminder).toBe(false);
@@ -531,7 +563,7 @@ describe("useNotificationWindow", () => {
         .mockRejectedValue(new Error("acl")) as never,
     };
     const { result } = renderHook(() => useNotificationWindow(opts));
-    await act(() => result.current.startTracking());
+    await act(() => result.current.startTracking(null));
     expect(err).toHaveBeenCalledTimes(2);
     err.mockRestore();
   });

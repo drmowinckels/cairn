@@ -8,6 +8,9 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Added
 
+- **The tracking reminder lets you pick the project before you start**
+  (#348 follow-up). A "No project" default and your active projects, in
+  one select above the Start tracking button.
 - **Reports can show an earlier period** (#349). Arrows beside the date
   range step back a week, month, quarter or year at a time; the title drops
   "This" while you are looking at the past, and a "Current" link brings you

@@ -33,8 +33,11 @@ export interface UseNotificationWindow {
   /** The working-hours "not tracking" reminder is pending (#348). A
    *  suggestion, when present, is rendered instead. */
   reminder: boolean;
-  /** Start a blank timer from the reminder, then hide the window. */
-  startTracking: () => Promise<void>;
+  /** Active projects for the reminder's picker, name-sorted. */
+  projects: Project[];
+  /** Start a timer from the reminder, on `projectId` or none, then hide
+   *  the window. */
+  startTracking: (projectId: string | null) => Promise<void>;
   /** Dismiss the reminder; hides the window unless a suggestion is pending. */
   dismissReminder: () => Promise<void>;
   /** Live project lookup so the notification can resolve the matched
@@ -130,10 +133,10 @@ export function useNotificationWindow(
     };
   }, [enabled, listenFn, fetchPending]);
 
-  // Resolve the project list whenever a suggestion arrives, so the chip
-  // can show the project's real name/color.
+  // Resolve the project list whenever something is on screen: the chip
+  // needs the matched project's name/color, the reminder offers the list.
   useEffect(() => {
-    if (!enabled || !suggestion) return;
+    if (!enabled || !(suggestion || reminder)) return;
     let cancelled = false;
     void fetchProjects()
       .then((list) => {
@@ -143,7 +146,7 @@ export function useNotificationWindow(
     return () => {
       cancelled = true;
     };
-  }, [enabled, suggestion, fetchProjects]);
+  }, [enabled, suggestion, reminder, fetchProjects]);
 
   // Once a suggestion is on screen, confirm to the backend that the
   // window's webview actually painted (#267, mirrors #261's idle-window
@@ -215,24 +218,36 @@ export function useNotificationWindow(
     }
   }, [suggestion, dismissFn]);
 
-  const startTracking = useCallback(async () => {
-    setReminder(false);
-    setSuggestion(null);
-    try {
-      await start({ projectId: null, source: "manual" });
-    } catch (e) {
-      console.error("useNotificationWindow: reminder start_entry failed", e);
-    }
-    try {
-      await dismissFn();
-    } catch (e) {
-      console.error("dismiss_suggestion_notification failed", e);
-    }
-  }, [start, dismissFn]);
+  const startTracking = useCallback(
+    async (projectId: string | null) => {
+      setReminder(false);
+      setSuggestion(null);
+      try {
+        await start({ projectId, source: "manual" });
+      } catch (e) {
+        console.error("useNotificationWindow: reminder start_entry failed", e);
+      }
+      try {
+        await dismissFn();
+      } catch (e) {
+        console.error("dismiss_suggestion_notification failed", e);
+      }
+    },
+    [start, dismissFn],
+  );
+
+  const activeProjects = useMemo(
+    () =>
+      projects
+        .filter((p) => !p.archived)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [projects],
+  );
 
   return {
     suggestion,
     reminder,
+    projects: activeProjects,
     projectsById,
     confirm,
     dismiss,
