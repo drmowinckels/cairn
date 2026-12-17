@@ -743,3 +743,62 @@ describe("Dates & times settings (#308)", () => {
     expect(screen.getByText(/Preview: .*Dec 25/)).toBeTruthy();
   });
 });
+
+describe("SettingsView — jump row", () => {
+  it("lists the six groups and scrolls the chosen one into view with focus", () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      render(
+        <SettingsView
+          density="comfy"
+          a11y={stubA11y()}
+          capture={stubCapture()}
+        />,
+      );
+      const nav = screen.getByRole("navigation", {
+        name: /settings sections/i,
+      });
+      expect(
+        Array.from(nav.querySelectorAll("button")).map((b) => b.textContent),
+      ).toEqual([
+        "Appearance",
+        "Accessibility",
+        "Tracking",
+        "Time",
+        "Shortcuts",
+        "Advanced",
+      ]);
+      fireEvent.click(screen.getByRole("button", { name: /^tracking$/i }));
+      const target = document.querySelector('[data-section="tracking"]');
+      expect(scroll).toHaveBeenCalledWith({ block: "start", behavior: "auto" });
+      expect(target?.getAttribute("tabindex")).toBe("-1");
+      expect(document.activeElement).toBe(target);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("a deep link to a block inside a group still lands (palette → diagnostics)", () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      render(
+        <SettingsView
+          density="comfy"
+          a11y={stubA11y()}
+          capture={stubCapture()}
+          scrollToSection="diagnostics"
+        />,
+      );
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(document.activeElement?.getAttribute("data-section")).toBe(
+        "diagnostics",
+      );
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+});

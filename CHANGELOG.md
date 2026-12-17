@@ -8,6 +8,14 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Added
 
+- **Settings is grouped and has a jump row.** Thirteen flat sections became
+  six groups (Appearance, Accessibility, Tracking & prompts, Time & reports,
+  Shortcuts, Advanced) under a sticky row of chips that scrolls each one to
+  the top. Theme, text size, popover size and the menu-bar toggle moved out
+  of Accessibility into Appearance; detection prompts and the ambiguity
+  default moved next to the other tracking prompts. "Reporting" is now
+  called "Rounding", which is all it ever held. Nothing was removed and the
+  command palette's "Open settings" links still land where they did.
 - **The tracking reminder lets you pick the project before you start**
   (#348 follow-up). A "No project" default and your active projects, in
   one select above the Start tracking button.

@@ -204,13 +204,16 @@ The "Notification" detection-prompt tier's presentation surface. Not part of the
 
 ### 3.4 Settings
 
-Ordered to put the most important things first.
+A sticky jump row (Appearance · Accessibility · Tracking · Time · Shortcuts · Advanced) sits above everything and scrolls the matching group to the top of the popover body. Six groups, each an `h2`; the blocks inside keep their `h3` and their `data-section` anchors so the command palette's "Open settings: …" deep links still land.
 
-1. **Privacy card** — large card, teal tint, shield icon + "Your data stays here" serif title, 4-bullet list of guarantees, three actions: "Export all data…", "View what's stored", "Delete everything…".
-2. **Never track these** — exclusion list. Each row: lock icon + value in mono code + kind label (app/domain/window) + × remove. Last row is an inline add input. Below: checkbox "Pause tracking on private/incognito browser windows" (default on).
-3. **Accessibility** — toggles for text size (4-position segmented), high contrast, reduce motion, colorblind-safe palette, screen reader announcements, focus rings always visible, detection prompts (segmented: Off / Subtle / Notification — renamed from "Modal" in #267: "Notification" opens the dedicated overlay window in §3.1h rather than a heavier CSS treatment of the inline banner).
-4. **Shortcuts** — list of keyboard shortcuts with `<Kbd>` chips.
-5. **Foot** — version, Apache-2.0, GitHub link.
+1. **Privacy card** — teal tint, shield icon + "Local-first & open source" serif title, one paragraph pointing at the Data tab for the guarantees and the export / delete controls.
+2. **Appearance** — Theme, Text size, Popover size, Show project in menu bar.
+3. **Accessibility** — High contrast, Reduce motion, Colorblind-safe palette, Screen reader announcements, Focus rings always visible.
+4. **Tracking & prompts** — Detection prompts (Off / Subtle / Notification), Default ambiguity behaviour, Reminders, Task switching, Data hygiene (required fields on stop).
+5. **Time & reports** — Dates & times, Rounding, Work-hour budgets.
+6. **Shortcuts** — the keyboard shortcut list with `<Kbd>` chips.
+7. **Advanced** — Onboarding replay, Updates, Activity log, Diagnostics.
+8. **Foot** — version, Apache-2.0, GitHub link.
 
 > Integrations no longer live under Settings — everything optional and opt-in moved to its own **Extensions** tab (§3.5).
 
