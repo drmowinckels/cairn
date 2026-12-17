@@ -2552,17 +2552,21 @@ pub fn show_tracking_reminder_impl<R: tauri::Runtime>(
             crate::signals::fanout::OVERLAY_PAINT_WATCHDOG_TIMEOUT,
         );
     }
-    app.emit_to(
-        crate::signals::fanout::NOTIFY_LABEL,
-        EVENT_TRACKING_REMINDER,
-        (),
-    )
-    .map_err(|e| e.to_string())
+    let emitted = app
+        .emit_to(
+            crate::signals::fanout::NOTIFY_LABEL,
+            EVENT_TRACKING_REMINDER,
+            (),
+        )
+        .map_err(|e| e.to_string());
+    log::info!("overlay: notify window asked to show the tracking reminder ({emitted:?})");
+    emitted
 }
 
 pub async fn pending_notification_impl(
     state: &AppState,
 ) -> Result<Option<crate::rules::RuleMatch>, String> {
+    log::info!("overlay: notify window webview is up and asked for its pending state");
     let guard = state
         .last_notification
         .lock()
@@ -2611,6 +2615,7 @@ pub fn notification_window_painted_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     state: &AppState,
 ) {
+    log::info!("overlay: notify window confirmed paint");
     crate::overlay::confirm_painted(app, state, &crate::overlay::NOTIFY);
 }
 
