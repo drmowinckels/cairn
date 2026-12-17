@@ -28,12 +28,14 @@ const startTracking = vi.fn().mockResolvedValue(undefined);
 const dismissReminder = vi.fn().mockResolvedValue(undefined);
 let suggestion: RuleMatchEvent | null = SUGGESTION;
 let reminder = false;
+const projects: Project[] = [AURORA];
 let projectsById: Record<string, Project> = { p1: AURORA };
 
 vi.mock("../../lib/use-notification-window", () => ({
   useNotificationWindow: () => ({
     suggestion,
     reminder,
+    projects,
     projectsById,
     confirm,
     dismiss,
@@ -130,7 +132,12 @@ describe("NotificationWindow", () => {
       screen.getByRole("region", { name: /start tracking reminder/i }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /start tracking/i }));
-    expect(startTracking).toHaveBeenCalledTimes(1);
+    expect(startTracking).toHaveBeenCalledWith(null);
+    fireEvent.change(screen.getByRole("combobox", { name: /project/i }), {
+      target: { value: "p1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /start tracking/i }));
+    expect(startTracking).toHaveBeenLastCalledWith("p1");
     fireEvent.click(screen.getByRole("button", { name: /^dismiss$/i }));
     fireEvent.click(screen.getByRole("button", { name: /dismiss reminder/i }));
     fireEvent.keyDown(window, { key: "Escape" });

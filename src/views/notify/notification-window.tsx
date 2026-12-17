@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "../../lib/icon";
 import { ProjectChip, Tag } from "../../lib/components";
 import { useApplyA11yChrome } from "../../lib/use-apply-a11y-chrome";
@@ -25,6 +25,7 @@ export function NotificationWindow() {
   const {
     suggestion,
     reminder,
+    projects,
     projectsById,
     confirm,
     dismiss,
@@ -32,6 +33,7 @@ export function NotificationWindow() {
     dismissReminder,
   } = useNotificationWindow();
   const showReminder = !suggestion && reminder;
+  const [projectId, setProjectId] = useState("");
 
   // Escape dismisses (and snoozes), same as the inline banner's keyboard
   // affordance — but no focus trap: Tab moves through the two buttons in
@@ -70,10 +72,25 @@ export function NotificationWindow() {
           It&apos;s your working hours and no timer is running.
         </div>
         <div className="suggest-actions">
+          <select
+            className="field-input"
+            aria-label="Project"
+            value={projectId}
+            onChange={(e) => setProjectId(e.target.value)}
+          >
+            <option value="">No project</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="suggest-actions">
           <button
             type="button"
             className="btn btn--primary"
-            onClick={() => void startTracking()}
+            onClick={() => void startTracking(projectId || null)}
           >
             <Icon name="play" size={13} /> Start tracking
           </button>
