@@ -21,7 +21,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   save: (...args: unknown[]) => saveMock(...args),
 }));
 
-import { SettingsView } from "./index";
+import { SettingsView, type SettingsSectionId } from "./index";
 import type { UseA11yPrefs } from "../../lib/use-a11y-prefs";
 import type { UseSignalCapture } from "../../lib/use-signal-capture";
 import type { UseRoundingPrefs } from "../../lib/use-rounding-prefs";
@@ -775,6 +775,25 @@ describe("SettingsView — jump row", () => {
       expect(scroll).toHaveBeenCalledWith({ block: "start", behavior: "auto" });
       expect(target?.getAttribute("tabindex")).toBe("-1");
       expect(document.activeElement).toBe(target);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("a deep link to an unknown section is a no-op", () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      render(
+        <SettingsView
+          density="comfy"
+          a11y={stubA11y()}
+          capture={stubCapture()}
+          scrollToSection={"nowhere" as SettingsSectionId}
+        />,
+      );
+      expect(scroll).not.toHaveBeenCalled();
     } finally {
       Element.prototype.scrollIntoView = original;
     }

@@ -706,9 +706,9 @@ export function SettingsView({
           <button
             type="button"
             className="btn btn--ghost btn--sm"
-            onClick={() => {
-              if (onRerunOnboarding) void onRerunOnboarding();
-            }}
+            onClick={
+              onRerunOnboarding ? () => void onRerunOnboarding() : undefined
+            }
             disabled={!onRerunOnboarding}
           >
             Run onboarding again
