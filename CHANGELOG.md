@@ -18,6 +18,10 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Fixed
 
+- **The six tabs fit on one line again.** Since Data and Extensions joined
+  the top bar, "Extensions" wrapped onto a second row and cost every view
+  about 50 px. The tab icons are gone (the labels carried the meaning; the
+  icons were what no longer fit) and the tabs sit a little closer.
 - **The "remind me to track time" reminder now actually appears** (#348).
   It used to render only inside the popover's Today tab, and only after
   you had been away from the keyboard for the "idle before reminding"
