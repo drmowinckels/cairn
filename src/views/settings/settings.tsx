@@ -51,9 +51,33 @@ import {
  * matching one of these ids; SettingsView scrolls the matching
  * section into view when `scrollToSection` changes.
  */
+/** Jump-row groups, in page order. Ids double as `data-section` anchors. */
+const SETTINGS_GROUPS: ReadonlyArray<readonly [SettingsSectionId, string]> = [
+  ["appearance", "Appearance"],
+  ["accessibility", "Accessibility"],
+  ["tracking", "Tracking"],
+  ["time", "Time"],
+  ["shortcuts", "Shortcuts"],
+  ["advanced", "Advanced"],
+];
+
+/** Scroll a `data-section` anchor to the top of the popover body and move
+ *  focus to it so screen readers announce where the user landed. */
+function revealSection(root: HTMLElement | null, id: SettingsSectionId): void {
+  const target = root?.querySelector<HTMLElement>(`[data-section="${id}"]`);
+  if (!target) return;
+  target.scrollIntoView({ block: "start", behavior: "auto" });
+  target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+}
+
 export type SettingsSectionId =
   | "privacy"
+  | "appearance"
   | "accessibility"
+  | "tracking"
+  | "time"
+  | "advanced"
   | "datetime"
   | "budgets"
   | "shortcuts"
@@ -246,19 +270,7 @@ export function SettingsView({
 
   useEffect(() => {
     if (!scrollToSection) return;
-    const root = rootRef.current;
-    if (!root) return;
-    const target = root.querySelector<HTMLElement>(
-      `[data-section="${scrollToSection}"]`,
-    );
-    if (!target) return;
-    // `block:start` aligns the section header at the top of the
-    // scrollable popover body, which is the most useful position for
-    // a section the user just navigated to.
-    target.scrollIntoView({ block: "start", behavior: "auto" });
-    // Drop a focus target so screen readers announce the section.
-    target.setAttribute("tabindex", "-1");
-    target.focus({ preventScroll: true });
+    revealSection(rootRef.current, scrollToSection);
   }, [scrollToSection, scrollNonce]);
 
   const requestStartCapture = () => setConfirmCapture(true);
@@ -275,6 +287,19 @@ export function SettingsView({
   };
   return (
     <div className="view view-settings" data-density={density} ref={rootRef}>
+      <nav className="settings-jump" aria-label="Settings sections">
+        {SETTINGS_GROUPS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className="seg-btn"
+            onClick={() => revealSection(rootRef.current, id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
       <section
         className="privacy-card"
         aria-label="Privacy"
@@ -297,10 +322,14 @@ export function SettingsView({
         </p>
       </section>
 
-      <section className="settings-block" data-section="accessibility">
-        <h3 className="settings-h">Accessibility</h3>
-        <p className="settings-sub">Cairn should be usable by everyone.</p>
-
+      <section
+        className="settings-group"
+        data-section="appearance"
+        aria-labelledby="g-appearance"
+      >
+        <h2 className="settings-h settings-group-h" id="g-appearance">
+          Appearance
+        </h2>
         <SetRow label="Theme" hint="Match your system, or force light or dark.">
           <div className="seg seg--sm" role="radiogroup" aria-label="Theme">
             {THEME_OPTIONS.map((opt) => (
@@ -370,7 +399,17 @@ export function SettingsView({
             />
           </SetRow>
         )}
+      </section>
 
+      <section
+        className="settings-group"
+        data-section="accessibility"
+        aria-labelledby="g-accessibility"
+      >
+        <h2 className="settings-h settings-group-h" id="g-accessibility">
+          Accessibility
+        </h2>
+        <p className="settings-sub">Cairn should be usable by everyone.</p>
         <SetRow
           label="High contrast"
           hint="Stronger borders and text contrast."
@@ -425,7 +464,16 @@ export function SettingsView({
             label="Focus rings always visible"
           />
         </SetRow>
+      </section>
 
+      <section
+        className="settings-group"
+        data-section="tracking"
+        aria-labelledby="g-tracking"
+      >
+        <h2 className="settings-h settings-group-h" id="g-tracking">
+          Tracking &amp; prompts
+        </h2>
         <SetRow
           label="Detection prompts"
           hint="Subtle shows an inline banner in Today; Notification pops a small always-on-top window instead, so a match isn't missed while you're on another tab or the popover is closed."
@@ -471,148 +519,157 @@ export function SettingsView({
             ))}
           </div>
         </SetRow>
+
+        {workingHours && <WorkingHoursSection workingHours={workingHours} />}
+        {taskSwitch && <TaskSwitchSection taskSwitch={taskSwitch} />}
+        {requiredFields && (
+          <RequiredFieldsSection requiredFields={requiredFields} />
+        )}
       </section>
 
-      {dateTimeFormat && (
-        <section className="settings-block" data-section="datetime">
-          <h3 className="settings-h">Dates &amp; times</h3>
-          <p className="settings-sub">
-            Applies everywhere Cairn shows a date or a time — the timeline,
-            entry rows, the idle prompt and every date and time field you type
-            into. <strong>System</strong> follows your OS region.
-          </p>
+      <section
+        className="settings-group"
+        data-section="time"
+        aria-labelledby="g-time"
+      >
+        <h2 className="settings-h settings-group-h" id="g-time">
+          Time &amp; reports
+        </h2>
+        {dateTimeFormat && (
+          <section className="settings-block" data-section="datetime">
+            <h3 className="settings-h">Dates &amp; times</h3>
+            <p className="settings-sub">
+              Applies everywhere Cairn shows a date or a time — the timeline,
+              entry rows, the idle prompt and every date and time field you type
+              into. <strong>System</strong> follows your OS region.
+            </p>
 
-          <SetRow
-            label="Time format"
-            hint={`Preview: ${formatClockParts(
-              FORMAT_PREVIEW_DATE.getHours(),
-              FORMAT_PREVIEW_DATE.getMinutes(),
-              dateTimeFormat.prefs,
-              appLocale(),
-            )}`}
-          >
-            <div
-              className="seg seg--sm"
-              role="radiogroup"
-              aria-label="Time format"
-            >
-              {TIME_FORMAT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  role="radio"
-                  aria-checked={dateTimeFormat.prefs.time === opt.value}
-                  className={`seg-btn${dateTimeFormat.prefs.time === opt.value ? " is-on" : ""}`}
-                  onClick={() => dateTimeFormat.setTimeFormat(opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </SetRow>
-
-          <SetRow
-            label="Date format"
-            hint={`Preview: ${formatDayLabel(
-              FORMAT_PREVIEW_DATE,
-              dateTimeFormat.prefs,
-              appLocale(),
-            )}`}
-          >
-            <div
-              className="seg seg--sm"
-              role="radiogroup"
-              aria-label="Date format"
-            >
-              {DATE_FORMAT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  role="radio"
-                  aria-checked={dateTimeFormat.prefs.date === opt.value}
-                  className={`seg-btn${dateTimeFormat.prefs.date === opt.value ? " is-on" : ""}`}
-                  onClick={() => dateTimeFormat.setDateFormat(opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </SetRow>
-        </section>
-      )}
-
-      <section className="settings-block" data-section="budgets">
-        <WorkHourBudgetsPanel />
-      </section>
-
-      {rounding && (
-        <section className="settings-block" aria-label="Time rounding">
-          <h3 className="settings-h">Reporting</h3>
-          <p className="settings-sub">
-            Rounding is applied to reports and CSV export only — your raw start
-            and stop times are never changed.
-          </p>
-
-          <SetRow
-            label="Round time to"
-            hint="Each entry's duration is rounded to this interval before it's totalled or exported."
-          >
-            <select
-              className="field-input"
-              aria-label="Rounding interval"
-              value={rounding.rounding.intervalMinutes}
-              onChange={(e) =>
-                rounding.setIntervalMinutes(Number(e.target.value))
-              }
-            >
-              {ROUNDING_INTERVALS.map((m) => (
-                <option key={m} value={m}>
-                  {roundingLabel(m)}
-                </option>
-              ))}
-            </select>
-          </SetRow>
-
-          {isRoundingActive(rounding.rounding) && (
             <SetRow
-              label="Rounding direction"
-              hint="Nearest is fairest; up favours the worker; down favours the client."
+              label="Time format"
+              hint={`Preview: ${formatClockParts(
+                FORMAT_PREVIEW_DATE.getHours(),
+                FORMAT_PREVIEW_DATE.getMinutes(),
+                dateTimeFormat.prefs,
+                appLocale(),
+              )}`}
             >
               <div
                 className="seg seg--sm"
                 role="radiogroup"
-                aria-label="Rounding direction"
+                aria-label="Time format"
               >
-                {ROUND_MODES.map((mode) => (
+                {TIME_FORMAT_OPTIONS.map((opt) => (
                   <button
-                    key={mode}
+                    key={opt.value}
                     role="radio"
-                    aria-checked={rounding.rounding.mode === mode}
-                    className={`seg-btn${rounding.rounding.mode === mode ? " is-on" : ""}`}
-                    onClick={() => rounding.setMode(mode)}
+                    aria-checked={dateTimeFormat.prefs.time === opt.value}
+                    className={`seg-btn${dateTimeFormat.prefs.time === opt.value ? " is-on" : ""}`}
+                    onClick={() => dateTimeFormat.setTimeFormat(opt.value)}
                   >
-                    {MODE_LABEL[mode]}
+                    {opt.label}
                   </button>
                 ))}
               </div>
             </SetRow>
-          )}
-        </section>
-      )}
 
-      {workingHours && <WorkingHoursSection workingHours={workingHours} />}
-      {taskSwitch && <TaskSwitchSection taskSwitch={taskSwitch} />}
-      {requiredFields && (
-        <RequiredFieldsSection requiredFields={requiredFields} />
-      )}
+            <SetRow
+              label="Date format"
+              hint={`Preview: ${formatDayLabel(
+                FORMAT_PREVIEW_DATE,
+                dateTimeFormat.prefs,
+                appLocale(),
+              )}`}
+            >
+              <div
+                className="seg seg--sm"
+                role="radiogroup"
+                aria-label="Date format"
+              >
+                {DATE_FORMAT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    role="radio"
+                    aria-checked={dateTimeFormat.prefs.date === opt.value}
+                    className={`seg-btn${dateTimeFormat.prefs.date === opt.value ? " is-on" : ""}`}
+                    onClick={() => dateTimeFormat.setDateFormat(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </SetRow>
+          </section>
+        )}
+
+        {rounding && (
+          <section className="settings-block" aria-label="Time rounding">
+            <h3 className="settings-h">Rounding</h3>
+            <p className="settings-sub">
+              Rounding is applied to reports and CSV export only — your raw
+              start and stop times are never changed.
+            </p>
+
+            <SetRow
+              label="Round time to"
+              hint="Each entry's duration is rounded to this interval before it's totalled or exported."
+            >
+              <select
+                className="field-input"
+                aria-label="Rounding interval"
+                value={rounding.rounding.intervalMinutes}
+                onChange={(e) =>
+                  rounding.setIntervalMinutes(Number(e.target.value))
+                }
+              >
+                {ROUNDING_INTERVALS.map((m) => (
+                  <option key={m} value={m}>
+                    {roundingLabel(m)}
+                  </option>
+                ))}
+              </select>
+            </SetRow>
+
+            {isRoundingActive(rounding.rounding) && (
+              <SetRow
+                label="Rounding direction"
+                hint="Nearest is fairest; up favours the worker; down favours the client."
+              >
+                <div
+                  className="seg seg--sm"
+                  role="radiogroup"
+                  aria-label="Rounding direction"
+                >
+                  {ROUND_MODES.map((mode) => (
+                    <button
+                      key={mode}
+                      role="radio"
+                      aria-checked={rounding.rounding.mode === mode}
+                      className={`seg-btn${rounding.rounding.mode === mode ? " is-on" : ""}`}
+                      onClick={() => rounding.setMode(mode)}
+                    >
+                      {MODE_LABEL[mode]}
+                    </button>
+                  ))}
+                </div>
+              </SetRow>
+            )}
+          </section>
+        )}
+
+        <section className="settings-block" data-section="budgets">
+          <WorkHourBudgetsPanel />
+        </section>
+      </section>
 
       <section
-        className="settings-block"
+        className="settings-group"
         aria-labelledby="shortcuts-h"
         data-section="shortcuts"
       >
         <div className="settings-row-head">
-          <h3 className="settings-h" id="shortcuts-h">
+          <h2 className="settings-h settings-group-h" id="shortcuts-h">
             Shortcuts
-          </h3>
+          </h2>
         </div>
         <ul className="short-list">
           {SHORTCUTS.map((sc) => (
@@ -632,146 +689,155 @@ export function SettingsView({
         </ul>
       </section>
 
-      <section className="settings-block" aria-label="Onboarding">
-        <h3 className="settings-h">Onboarding</h3>
-        <p className="settings-sub">
-          Replay the first-run guided tour. The popover will switch to the
-          onboarding overlay on the next render.
-        </p>
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          onClick={() => {
-            if (onRerunOnboarding) void onRerunOnboarding();
-          }}
-          disabled={!onRerunOnboarding}
-        >
-          Run onboarding again
-        </button>
-      </section>
+      <section
+        className="settings-group"
+        data-section="advanced"
+        aria-labelledby="g-advanced"
+      >
+        <h2 className="settings-h settings-group-h" id="g-advanced">
+          Advanced
+        </h2>
+        <section className="settings-block" aria-label="Onboarding">
+          <h3 className="settings-h">Onboarding</h3>
+          <p className="settings-sub">
+            Replay the first-run guided tour. The popover will switch to the
+            onboarding overlay on the next render.
+          </p>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={
+              onRerunOnboarding ? () => void onRerunOnboarding() : undefined
+            }
+            disabled={!onRerunOnboarding}
+          >
+            Run onboarding again
+          </button>
+        </section>
 
-      {updatePrefs && (
+        {updatePrefs && (
+          <section
+            className="settings-block"
+            aria-label="Updates"
+            data-section="updates"
+          >
+            <h3 className="settings-h">Updates</h3>
+            <SetRow
+              label="Check for updates"
+              hint="Off by default. When on, Cairn asks GitHub once on launch (and daily while open) whether a newer version exists, and shows a banner if so. No analytics, no identifier — it's the only network request Cairn makes besides your calendar sources."
+            >
+              <Toggle
+                on={updatePrefs.enabled}
+                onChange={updatePrefs.setEnabled}
+                label="Check for updates"
+              />
+            </SetRow>
+          </section>
+        )}
+
+        {activityLog && (
+          <ActivityLogCard
+            activityLog={activityLog}
+            workdayReview={workdayReview}
+          />
+        )}
+
         <section
           className="settings-block"
-          aria-label="Updates"
-          data-section="updates"
+          aria-label="Diagnostics"
+          data-section="diagnostics"
         >
-          <h3 className="settings-h">Updates</h3>
+          <h3 className="settings-h">Diagnostics</h3>
+          <p className="settings-sub">
+            For troubleshooting detection. Off by default and never persisted
+            across launches. Cairn's version and links live in the tray's “About
+            Cairn” window.
+          </p>
+
           <SetRow
-            label="Check for updates"
-            hint="Off by default. When on, Cairn asks GitHub once on launch (and daily while open) whether a newer version exists, and shows a banner if so. No analytics, no identifier — it's the only network request Cairn makes besides your calendar sources."
+            label="Capture raw signals"
+            hint="Write the raw signal stream to a file for debugging detection. Always starts off; disabling deletes the file."
           >
             <Toggle
-              on={updatePrefs.enabled}
-              onChange={updatePrefs.setEnabled}
-              label="Check for updates"
+              on={capture.status.active}
+              onChange={(next) => {
+                if (next) {
+                  requestStartCapture();
+                } else {
+                  stopCapture();
+                }
+              }}
+              label="Capture raw signals"
             />
           </SetRow>
+
+          {capture.status.active && capture.status.path && (
+            <p
+              className="settings-sub settings-sub--mono"
+              data-testid="capture-path"
+            >
+              Writing to <code>{capture.status.path}</code>
+            </p>
+          )}
+          {capture.error && (
+            <div className="privacy-banner privacy-banner--error" role="alert">
+              <Icon name="x" size={13} />
+              <span>{capture.error}</span>
+            </div>
+          )}
         </section>
-      )}
 
-      {activityLog && (
-        <ActivityLogCard
-          activityLog={activityLog}
-          workdayReview={workdayReview}
-        />
-      )}
-
-      <section
-        className="settings-block"
-        aria-label="Diagnostics"
-        data-section="diagnostics"
-      >
-        <h3 className="settings-h">Diagnostics</h3>
-        <p className="settings-sub">
-          For troubleshooting detection. Off by default and never persisted
-          across launches. Cairn's version and links live in the tray's “About
-          Cairn” window.
-        </p>
-
-        <SetRow
-          label="Capture raw signals"
-          hint="Write the raw signal stream to a file for debugging detection. Always starts off; disabling deletes the file."
-        >
-          <Toggle
-            on={capture.status.active}
-            onChange={(next) => {
-              if (next) {
-                requestStartCapture();
-              } else {
-                stopCapture();
-              }
-            }}
-            label="Capture raw signals"
-          />
-        </SetRow>
-
-        {capture.status.active && capture.status.path && (
-          <p
-            className="settings-sub settings-sub--mono"
-            data-testid="capture-path"
+        {confirmCapture && (
+          <div
+            className="capture-confirm-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="capture-confirm-title"
+            data-testid="capture-confirm"
           >
-            Writing to <code>{capture.status.path}</code>
-          </p>
-        )}
-        {capture.error && (
-          <div className="privacy-banner privacy-banner--error" role="alert">
-            <Icon name="x" size={13} />
-            <span>{capture.error}</span>
-          </div>
-        )}
-      </section>
-
-      {confirmCapture && (
-        <div
-          className="capture-confirm-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="capture-confirm-title"
-          data-testid="capture-confirm"
-        >
-          <div className="capture-confirm">
-            <h2 id="capture-confirm-title" className="capture-confirm-title">
-              <Icon name="info" size={16} /> Capture raw signals?
-            </h2>
-            <p className="capture-confirm-warn" role="note">
-              This writes every window title, app name, browser domain, and
-              calendar event Cairn sees to a file on disk. Use it only for
-              troubleshooting and stop it when you're done — Cairn deletes the
-              file when you turn this off.
-            </p>
-            <p className="capture-confirm-body">
-              Capture stops automatically when you quit Cairn. The toggle is
-              never persisted: the next launch always starts with capture off.
-            </p>
-            <div className="capture-confirm-actions">
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                onClick={cancelConfirm}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn--primary btn--sm"
-                onClick={() => {
-                  void confirmStartCapture();
-                }}
-              >
-                I understand — capture for this session
-              </button>
+            <div className="capture-confirm">
+              <h2 id="capture-confirm-title" className="capture-confirm-title">
+                <Icon name="info" size={16} /> Capture raw signals?
+              </h2>
+              <p className="capture-confirm-warn" role="note">
+                This writes every window title, app name, browser domain, and
+                calendar event Cairn sees to a file on disk. Use it only for
+                troubleshooting and stop it when you're done — Cairn deletes the
+                file when you turn this off.
+              </p>
+              <p className="capture-confirm-body">
+                Capture stops automatically when you quit Cairn. The toggle is
+                never persisted: the next launch always starts with capture off.
+              </p>
+              <div className="capture-confirm-actions">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={cancelConfirm}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={() => {
+                    void confirmStartCapture();
+                  }}
+                >
+                  I understand — capture for this session
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <p className="settings-foot">
-        {PRIVACY_LICENSE_LABEL} ·{" "}
-        <a href={PRIVACY_REPO_URL} target="_blank" rel="noreferrer noopener">
-          github.com/drmowinckels/cairn
-        </a>
-      </p>
+        <p className="settings-foot">
+          {PRIVACY_LICENSE_LABEL} ·{" "}
+          <a href={PRIVACY_REPO_URL} target="_blank" rel="noreferrer noopener">
+            github.com/drmowinckels/cairn
+          </a>
+        </p>
+      </section>
     </div>
   );
 }

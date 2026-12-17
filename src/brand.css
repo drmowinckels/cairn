@@ -3645,6 +3645,39 @@ select.rule-conf {
   border-color: #b14a31;
 }
 
+.settings-jump {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: calc(-1 * var(--pad-y)) calc(-1 * var(--pad-x)) 0;
+  padding: 8px var(--pad-x);
+  background: var(--bg);
+  border-bottom: 0.5px solid var(--hairline);
+}
+
+.settings-jump .seg-btn {
+  padding: 4px 6px;
+}
+
+.settings-jump .seg-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-group-h {
+  font-size: 22px;
+  margin: 10px 0 0;
+}
+
 .settings-block {
   display: flex;
   flex-direction: column;
