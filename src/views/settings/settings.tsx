@@ -61,12 +61,24 @@ const SETTINGS_GROUPS: ReadonlyArray<readonly [SettingsSectionId, string]> = [
   ["advanced", "Advanced"],
 ];
 
+/** Height of the sticky jump row plus a little air, so the heading the
+ *  user chose is not hidden under it. */
+const JUMP_OFFSET_PX = 56;
+
 /** Scroll a `data-section` anchor to the top of the popover body and move
- *  focus to it so screen readers announce where the user landed. */
+ *  focus to it so screen readers announce where the user landed. Scrolls
+ *  only the body: `scrollIntoView` would also scroll the window shell,
+ *  which hides the header and tab bar with no way to wheel them back. */
 function revealSection(root: HTMLElement | null, id: SettingsSectionId): void {
   const target = root?.querySelector<HTMLElement>(`[data-section="${id}"]`);
   if (!target) return;
-  target.scrollIntoView({ block: "start", behavior: "auto" });
+  const scroller = root?.closest<HTMLElement>(".pop-body") ?? root!;
+  const top =
+    scroller.scrollTop +
+    target.getBoundingClientRect().top -
+    scroller.getBoundingClientRect().top -
+    JUMP_OFFSET_PX;
+  scroller.scrollTo({ top: Math.max(0, top), behavior: "auto" });
   target.setAttribute("tabindex", "-1");
   target.focus({ preventScroll: true });
 }

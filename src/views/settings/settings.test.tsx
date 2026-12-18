@@ -747,8 +747,8 @@ describe("Dates & times settings (#308)", () => {
 describe("SettingsView — jump row", () => {
   it("lists the six groups and scrolls the chosen one into view with focus", () => {
     const scroll = vi.fn();
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = scroll;
+    const original = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = scroll;
     try {
       render(
         <SettingsView
@@ -772,18 +772,18 @@ describe("SettingsView — jump row", () => {
       ]);
       fireEvent.click(screen.getByRole("button", { name: /^tracking$/i }));
       const target = document.querySelector('[data-section="tracking"]');
-      expect(scroll).toHaveBeenCalledWith({ block: "start", behavior: "auto" });
+      expect(scroll).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
       expect(target?.getAttribute("tabindex")).toBe("-1");
       expect(document.activeElement).toBe(target);
     } finally {
-      Element.prototype.scrollIntoView = original;
+      Element.prototype.scrollTo = original;
     }
   });
 
   it("a deep link to an unknown section is a no-op", () => {
     const scroll = vi.fn();
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = scroll;
+    const original = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = scroll;
     try {
       render(
         <SettingsView
@@ -795,14 +795,14 @@ describe("SettingsView — jump row", () => {
       );
       expect(scroll).not.toHaveBeenCalled();
     } finally {
-      Element.prototype.scrollIntoView = original;
+      Element.prototype.scrollTo = original;
     }
   });
 
   it("a deep link to a block inside a group still lands (palette → diagnostics)", () => {
     const scroll = vi.fn();
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = scroll;
+    const original = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = scroll;
     try {
       render(
         <SettingsView
@@ -817,7 +817,7 @@ describe("SettingsView — jump row", () => {
         "diagnostics",
       );
     } finally {
-      Element.prototype.scrollIntoView = original;
+      Element.prototype.scrollTo = original;
     }
   });
 });
