@@ -3667,12 +3667,6 @@ select.rule-conf {
   outline-offset: 1px;
 }
 
-/* A jump or palette deep link scrolls its target to the top of the body;
-   leave room so the heading is not hidden under the sticky jump row. */
-.view-settings [data-section] {
-  scroll-margin-top: 56px;
-}
-
 .settings-group {
   display: flex;
   flex-direction: column;
