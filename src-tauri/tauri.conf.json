@@ -25,6 +25,7 @@
         "alwaysOnTop": false,
         "skipTaskbar": false,
         "visible": false,
+        "backgroundThrottling": "disabled",
         "focus": true
       },
       {
@@ -39,6 +40,7 @@
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "visible": false,
+        "backgroundThrottling": "disabled",
         "focus": true,
         "hiddenTitle": true
       },
@@ -54,6 +56,7 @@
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "visible": false,
+        "backgroundThrottling": "disabled",
         "focus": false,
         "hiddenTitle": true
       },
@@ -69,6 +72,7 @@
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "visible": false,
+        "backgroundThrottling": "disabled",
         "focus": true,
         "hiddenTitle": true
       }

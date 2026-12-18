@@ -26,6 +26,14 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Fixed
 
+- **The popover no longer comes back blank after hours in the background.**
+  macOS suspends the web process of a hidden WebKit view; after a long
+  enough nap the popover reopened as an empty window with a scrollbar, and
+  the notification and idle windows missed their paint checks for the same
+  reason. All four windows now opt out of background suspension
+  (`backgroundThrottling: disabled`). The cost is the hidden popover's
+  minute-level polling continuing while closed, which is what the
+  working-hours reminder wanted anyway.
 - **The six tabs fit on one line again.** Since Data and Extensions joined
   the top bar, "Extensions" wrapped onto a second row and cost every view
   about 50 px. The tab icons are gone (the labels carried the meaning; the
