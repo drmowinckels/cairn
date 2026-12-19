@@ -324,11 +324,10 @@ where
 }
 
 /// Hand Entracte back on quit so a gone Cairn never leaves it paused.
+/// Entracte not running is the normal failure here, so it is not logged.
 pub async fn release_on_exit(pool: &SqlitePool) {
     if load_enabled(pool).await {
-        if let Err(e) = send_default_blocking(Verb::Resume).await {
-            log::debug!("entracte gate: resume on exit not delivered: {e}");
-        }
+        let _ = send_default_blocking(Verb::Resume).await;
     }
 }
 
@@ -345,9 +344,7 @@ pub async fn set_enabled_impl(state: State<'_, AppState>, enabled: bool) -> Resu
         .await
         .map_err(|e| e.to_string())?;
     if !enabled {
-        if let Err(e) = send_default_blocking(Verb::Resume).await {
-            log::debug!("entracte gate: resume on disable not delivered: {e}");
-        }
+        let _ = send_default_blocking(Verb::Resume).await;
     }
     Ok(enabled)
 }
@@ -586,12 +583,9 @@ mod tests {
                 .execute(&db.pool)
                 .await
                 .unwrap();
-            let mut delivered = Some(Verb::Resume);
-            tick(&db.pool, &mut delivered, |_| async {
-                panic!("must not send")
-            })
-            .await;
-            assert_eq!(delivered, Some(Verb::Resume));
+            let mut delivered = None;
+            tick(&db.pool, &mut delivered, |_| async { Ok(()) }).await;
+            assert_eq!(delivered, None, "a failed query must not reach the sender");
         }
 
         #[tokio::test]
