@@ -16,6 +16,10 @@ const getGitWatcherStatus = vi.fn();
 const getGitDiscoveryRoots = vi.fn();
 const setGitDiscoveryRoots = vi.fn();
 const browserExtensionStatus = vi.fn();
+const getEntracteGateMock = vi.fn().mockResolvedValue(false);
+const setEntracteGateMock = vi
+  .fn()
+  .mockImplementation(async (next: boolean) => next);
 const getAutostartRepairNoticeMock = vi
   .fn()
   .mockResolvedValue({ message: null });
@@ -35,6 +39,8 @@ vi.mock("../../lib/ipc", async () => {
     setGitDiscoveryRoots: (...args: unknown[]) => setGitDiscoveryRoots(...args),
     browserExtensionStatus: (...args: unknown[]) =>
       browserExtensionStatus(...args),
+    getEntracteGate: (...args: unknown[]) => getEntracteGateMock(...args),
+    setEntracteGate: (...args: unknown[]) => setEntracteGateMock(...args),
     getAutostartRepairNotice: (...args: unknown[]) =>
       getAutostartRepairNoticeMock(...args),
     dismissAutostartRepairNotice: (...args: unknown[]) =>
@@ -47,6 +53,7 @@ import {
   AutostartStatusLine,
   BrowserStatusLine,
   CalendarStatusLine,
+  EntracteStatusLine,
   GitStatusLine,
   IntegrationsCard,
 } from "./integrations";
@@ -58,6 +65,10 @@ beforeEach(() => {
   getGitDiscoveryRoots.mockReset();
   setGitDiscoveryRoots.mockReset();
   browserExtensionStatus.mockReset();
+  getEntracteGateMock.mockReset().mockResolvedValue(false);
+  setEntracteGateMock
+    .mockReset()
+    .mockImplementation(async (next: boolean) => next);
   getAutostartRepairNoticeMock.mockReset().mockResolvedValue({ message: null });
   dismissAutostartRepairNoticeMock.mockReset().mockResolvedValue(undefined);
 });
@@ -531,6 +542,47 @@ describe("AutostartRepairNoticeBanner", () => {
   });
 });
 
+describe("EntracteStatusLine", () => {
+  it("reads the persisted toggle and shows On", async () => {
+    getEntracteGateMock.mockResolvedValue(true);
+    render(<EntracteStatusLine />);
+    const sw = await screen.findByRole("switch", {
+      name: /Entracte breaks only while a timer runs/,
+    });
+    await waitFor(() => expect(sw.getAttribute("aria-checked")).toBe("true"));
+    expect(screen.getByText("On")).toBeTruthy();
+  });
+
+  it("toggles through the backend and reflects what it returns", async () => {
+    render(<EntracteStatusLine />);
+    const sw = await screen.findByRole("switch");
+    await waitFor(() => expect(sw.hasAttribute("disabled")).toBe(false));
+    await userEvent.click(sw);
+    expect(setEntracteGateMock).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(sw.getAttribute("aria-checked")).toBe("true"));
+    await userEvent.click(sw);
+    expect(setEntracteGateMock).toHaveBeenLastCalledWith(false);
+    await waitFor(() => expect(sw.getAttribute("aria-checked")).toBe("false"));
+  });
+
+  it("surfaces a probe failure and a toggle failure", async () => {
+    getEntracteGateMock.mockRejectedValue(new Error("probe down"));
+    render(<EntracteStatusLine />);
+    expect(
+      await screen.findByText("Toggle failed: Error: probe down"),
+    ).toBeTruthy();
+
+    setEntracteGateMock.mockRejectedValue(new Error("no entracte"));
+    const sw = screen.getByRole("switch");
+    await waitFor(() => expect(sw.hasAttribute("disabled")).toBe(false));
+    await userEvent.click(sw);
+    expect(
+      await screen.findByText("Toggle failed: Error: no entracte"),
+    ).toBeTruthy();
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+  });
+});
+
 describe("IntegrationsCard", () => {
   beforeEach(() => {
     listCalendarSources.mockResolvedValue([]);
@@ -546,14 +598,14 @@ describe("IntegrationsCard", () => {
     autostartEnabledMock.mockReset().mockResolvedValue(false);
   });
 
-  it("composes all four integration rows", async () => {
+  it("composes all five integration rows", async () => {
     const { container } = render(<IntegrationsCard />);
     await waitFor(() =>
       expect(
-        container.querySelector('[data-integration="autostart"]'),
+        container.querySelector('[data-integration="entracte"]'),
       ).toBeTruthy(),
     );
-    for (const id of ["calendar", "git", "browser", "autostart"]) {
+    for (const id of ["calendar", "git", "browser", "autostart", "entracte"]) {
       expect(
         container.querySelector(`[data-integration="${id}"]`),
       ).toBeTruthy();

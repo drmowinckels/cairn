@@ -8,6 +8,11 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Added
 
+- `[privacy]` **Entracte breaks only while a timer runs.** A new Integrations toggle
+  (off by default) keeps the sister app Entracte's break schedule paused
+  until you start a Cairn timer and hands it back when you stop, over
+  Entracte's local IPC. Quitting Cairn or turning the toggle off resumes
+  Entracte. See the privacy contract for what is (not) shared. (#48)
 - **Settings is grouped and has a jump row.** Thirteen flat sections became
   six groups (Appearance, Accessibility, Tracking & prompts, Time & reports,
   Shortcuts, Advanced) under a sticky row of chips that scrolls each one to

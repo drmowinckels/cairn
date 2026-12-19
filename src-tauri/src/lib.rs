@@ -4,6 +4,7 @@ mod backup;
 mod budgets;
 mod connectors;
 mod db;
+mod entracte;
 mod export;
 mod ipc;
 mod overlay;
@@ -430,6 +431,19 @@ async fn set_activity_log_settings(
 #[tauri::command]
 async fn delete_activity_log(state: tauri::State<'_, AppState>) -> Result<(), String> {
     ipc::delete_activity_log_impl(state).await
+}
+
+#[tauri::command]
+async fn get_entracte_gate(state: tauri::State<'_, AppState>) -> Result<bool, String> {
+    entracte::get_enabled_impl(state).await
+}
+
+#[tauri::command]
+async fn set_entracte_gate(
+    state: tauri::State<'_, AppState>,
+    enabled: bool,
+) -> Result<bool, String> {
+    entracte::set_enabled_impl(state, enabled).await
 }
 
 /// The idle prompt window's frontend calls this once its webview has
@@ -1085,6 +1099,8 @@ pub fn run() {
         // otherwise. See docs/PRIVACY.md.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
+            get_entracte_gate,
+            set_entracte_gate,
             ipc::system_locale,
             ipc::list_clients,
             ipc::save_client,
@@ -1455,6 +1471,15 @@ pub fn run() {
                 });
             }
 
+            // Entracte gate (#48): keeps the sister app's breaks paused
+            // except while a Cairn timer runs. No-op until the user opts in.
+            {
+                let pool = db.pool.clone();
+                tauri::async_runtime::spawn(async move {
+                    entracte::run_gate(pool).await;
+                });
+            }
+
             let connector_host = Arc::new(std::sync::RwLock::new(Arc::new(
                 connectors::ConnectorHost::load(&data_dir.join("connectors")),
             )));
@@ -1561,6 +1586,9 @@ pub fn run() {
             // contract has tests (this closure can't be unit-
             // tested in a mock_app rig).
             if let tauri::RunEvent::ExitRequested { .. } = &event {
+                if let Some(state) = app_handle.try_state::<AppState>() {
+                    tauri::async_runtime::block_on(entracte::release_on_exit(&state.db.pool));
+                }
                 tauri::async_runtime::block_on(shutdown::drain_db_pool(app_handle));
             }
             // macOS: clicking the dock icon when the window is hidden (the

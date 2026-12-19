@@ -734,6 +734,20 @@ export async function notificationWindowPainted(): Promise<void> {
   await invoke("notification_window_painted");
 }
 
+/** Whether Cairn gates Entracte's breaks to run only while a timer runs
+ *  (#48). The sister app is driven over its local IPC; off by default. */
+export async function getEntracteGate(): Promise<boolean> {
+  if (!inTauri) return false;
+  return (await invoke<boolean>("get_entracte_gate")) === true;
+}
+
+/** Persist the Entracte gate toggle, returning the stored state. Turning
+ *  it off hands Entracte back (resume) immediately. */
+export async function setEntracteGate(enabled: boolean): Promise<boolean> {
+  if (!inTauri) return enabled;
+  return invoke<boolean>("set_entracte_gate", { enabled });
+}
+
 /** Whether launch-at-login is currently registered. */
 export async function autostartEnabled(): Promise<boolean> {
   if (!inTauri) return false;

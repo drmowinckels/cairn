@@ -5,7 +5,9 @@ import { useCalendars } from "../../lib/use-calendars";
 import { formatRelativeTime } from "../../lib/relative-time";
 import {
   browserExtensionStatus,
+  getEntracteGate,
   getGitWatcherStatus,
+  setEntracteGate,
   type BrowserExtensionStatus,
   type GitWatcherStatus,
 } from "../../lib/ipc";
@@ -39,6 +41,7 @@ export function IntegrationsCard() {
         <GitStatusLine />
         <BrowserStatusLine installHref={EXTENSION_INSTALL_URL} />
         <AutostartStatusLine />
+        <EntracteStatusLine />
       </ul>
       <AutostartRepairNoticeBanner />
       {calendarOpen && (
@@ -201,6 +204,72 @@ export function AutostartStatusLine() {
         aria-checked={enabled}
         aria-label={copy.label}
         title={copy.hint}
+        onClick={() => {
+          void toggle(!enabled);
+        }}
+        disabled={!ready || busy}
+      >
+        <span className="tgl-dot" />
+      </button>
+    </li>
+  );
+}
+
+const ENTRACTE_LABEL = "Entracte breaks only while a timer runs";
+const ENTRACTE_HINT =
+  "While on, Cairn keeps the Entracte break schedule paused until you start a timer, and hands it back when you stop. Needs Entracte running on this machine.";
+
+/** Cairn ↔ Entracte gate (#48): a backend-persisted toggle driven over
+ *  Entracte's local IPC. Mirrors the autostart row's shape. */
+export function EntracteStatusLine() {
+  const [enabled, setEnabled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getEntracteGate()
+      .then((on) => {
+        if (!cancelled) setEnabled(on);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(String(e));
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const toggle = async (next: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setEnabled(await setEntracteGate(next));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const status = error ? `Toggle failed: ${error}` : enabled ? "On" : "Off";
+
+  return (
+    <li className="intg-row" data-integration="entracte">
+      <Icon name="pause" size={14} />
+      <span className="intg-name">Entracte</span>
+      <span className="intg-status">{status}</span>
+      <button
+        type="button"
+        className={`tgl${enabled ? " is-on" : ""}`}
+        role="switch"
+        aria-checked={enabled}
+        aria-label={ENTRACTE_LABEL}
+        title={ENTRACTE_HINT}
         onClick={() => {
           void toggle(!enabled);
         }}
