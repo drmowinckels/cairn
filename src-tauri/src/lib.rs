@@ -1476,7 +1476,12 @@ pub fn run() {
             {
                 let pool = db.pool.clone();
                 tauri::async_runtime::spawn(async move {
-                    entracte::run_gate(pool).await;
+                    entracte::run_gate_with(
+                        pool,
+                        entracte::TICK_PERIOD,
+                        entracte::send_default_blocking,
+                    )
+                    .await;
                 });
             }
 

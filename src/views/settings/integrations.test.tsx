@@ -565,6 +565,34 @@ describe("EntracteStatusLine", () => {
     await waitFor(() => expect(sw.getAttribute("aria-checked")).toBe("false"));
   });
 
+  it("ignores a probe that resolves after unmount", async () => {
+    let resolve: (v: boolean) => void = () => {};
+    getEntracteGateMock.mockReturnValue(
+      new Promise<boolean>((r) => {
+        resolve = r;
+      }),
+    );
+    const { unmount } = render(<EntracteStatusLine />);
+    unmount();
+    resolve(true);
+    await Promise.resolve();
+    expect(getEntracteGateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a probe that rejects after unmount", async () => {
+    let reject: (e: unknown) => void = () => {};
+    getEntracteGateMock.mockReturnValue(
+      new Promise<boolean>((_, r) => {
+        reject = r;
+      }),
+    );
+    const { unmount } = render(<EntracteStatusLine />);
+    unmount();
+    reject(new Error("late"));
+    await Promise.resolve();
+    expect(getEntracteGateMock).toHaveBeenCalledTimes(1);
+  });
+
   it("surfaces a probe failure and a toggle failure", async () => {
     getEntracteGateMock.mockRejectedValue(new Error("probe down"));
     render(<EntracteStatusLine />);

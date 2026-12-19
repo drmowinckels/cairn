@@ -28,7 +28,7 @@ use tokio::time::{interval, MissedTickBehavior};
 use crate::AppState;
 
 const ENTRACTE_BUNDLE: &str = "io.drmowinckels.entracte";
-const TICK_SECS: u64 = 2;
+pub const TICK_PERIOD: Duration = Duration::from_secs(2);
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
 /// Entracte's own frame ceiling; a reply is a few dozen bytes.
 const MAX_REPLY_BYTES: u64 = 64 * 1024;
@@ -300,21 +300,26 @@ fn send_default(verb: Verb) -> Result<(), String> {
     send(&dir, verb)
 }
 
-async fn send_default_blocking(verb: Verb) -> Result<(), String> {
+pub async fn send_default_blocking(verb: Verb) -> Result<(), String> {
     tokio::task::spawn_blocking(move || send_default(verb))
         .await
         .map_err(|e| e.to_string())?
 }
 
 /// Background loop; the first tick fires immediately so launch with no
-/// running timer pauses Entracte right away.
-pub async fn run_gate(pool: SqlitePool) {
-    let mut ticker = interval(Duration::from_secs(TICK_SECS));
+/// running timer pauses Entracte right away. `lib.rs` runs it with
+/// [`TICK_PERIOD`] and [`send_default_blocking`].
+pub async fn run_gate_with<F, Fut>(pool: SqlitePool, period: Duration, sender: F)
+where
+    F: Fn(Verb) -> Fut,
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    let mut ticker = interval(period);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut delivered = None;
     loop {
         ticker.tick().await;
-        tick(&pool, &mut delivered, send_default_blocking).await;
+        tick(&pool, &mut delivered, &sender).await;
     }
 }
 
@@ -546,6 +551,31 @@ mod tests {
                 "disabling clears the ack so re-enable re-asserts"
             );
             assert_eq!(*sent.borrow(), vec![Verb::Pause, Verb::Pause, Verb::Resume]);
+        }
+
+        #[tokio::test]
+        async fn run_gate_ticks_immediately_and_keeps_ticking() {
+            use std::sync::{Arc, Mutex};
+            let (_dir, db) = crate::test_support::test_db().await;
+            save_enabled(&db.pool, true).await.unwrap();
+            let sent = Arc::new(Mutex::new(Vec::new()));
+            let seen = sent.clone();
+            let gate = tokio::spawn(run_gate_with(
+                db.pool.clone(),
+                Duration::from_millis(20),
+                move |v| {
+                    seen.lock().unwrap().push(v);
+                    async { Err("down".to_string()) }
+                },
+            ));
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            gate.abort();
+            let n = sent.lock().unwrap().len();
+            assert!(
+                n >= 2,
+                "expected the unacknowledged pause to be retried, got {n}"
+            );
+            assert!(sent.lock().unwrap().iter().all(|v| *v == Verb::Pause));
         }
 
         #[tokio::test]
