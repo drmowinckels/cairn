@@ -26,6 +26,8 @@ function setup(
   over: Partial<Parameters<typeof useWorkingHoursReminder>[0]> = {},
 ) {
   const fetchRunning = over.fetchRunning ?? vi.fn().mockResolvedValue(null);
+  const fetchIdleSeconds =
+    over.fetchIdleSeconds ?? vi.fn().mockResolvedValue(5);
   const show = over.show ?? vi.fn().mockResolvedValue(undefined);
   const hook = renderHook(() =>
     useWorkingHoursReminder({
@@ -35,10 +37,11 @@ function setup(
       now,
       ...over,
       fetchRunning,
+      fetchIdleSeconds,
       show,
     }),
   );
-  return { ...hook, fetchRunning, show };
+  return { ...hook, fetchRunning, fetchIdleSeconds, show };
 }
 
 describe("useWorkingHoursReminder", () => {
@@ -60,6 +63,21 @@ describe("useWorkingHoursReminder", () => {
     });
     await act(async () => {});
     expect(show).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet while the user is away from the keyboard", async () => {
+    const { show } = setup({
+      fetchIdleSeconds: vi.fn().mockResolvedValue(10 * 60),
+    });
+    await act(async () => {});
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it("treats an unknown idle state as present", async () => {
+    const { show } = setup({
+      fetchIdleSeconds: vi.fn().mockResolvedValue(null),
+    });
+    await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
   });
 
   it("stays quiet when the running check fails", async () => {

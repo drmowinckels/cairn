@@ -31,6 +31,12 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Fixed
 
+- **The tracking reminder only fires while you are at the keyboard.** It
+  used to fire on its 30-minute throttle whether or not anyone was there,
+  so a locked or sleeping Mac collected reminders that could not paint,
+  each one arming the throttle; the one that mattered, when you sat back
+  down, was then up to half an hour away. A reminder now needs input in
+  the last two minutes. The idle prompt is unchanged.
 - **Cmd+Q now runs the shutdown hooks.** Only the tray's Quit went through
   `ExitRequested`; a Cmd+Q, an AppleScript `quit` or a logout surfaced as
   `Exit` alone, so the SQLite pool was never drained on those paths (an
