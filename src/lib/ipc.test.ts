@@ -120,6 +120,24 @@ describe("ipc helpers (inside Tauri)", () => {
     expect(invokeMock).toHaveBeenCalledWith("notification_window_painted");
   });
 
+  it("getEntracteGate invokes the command and coerces to boolean", async () => {
+    invokeMock.mockResolvedValue(true);
+    const { getEntracteGate } = await import("./ipc");
+    expect(await getEntracteGate()).toBe(true);
+    expect(invokeMock).toHaveBeenCalledWith("get_entracte_gate");
+    invokeMock.mockResolvedValue(null);
+    expect(await getEntracteGate()).toBe(false);
+  });
+
+  it("setEntracteGate forwards the flag and returns the stored state", async () => {
+    invokeMock.mockResolvedValue(true);
+    const { setEntracteGate } = await import("./ipc");
+    expect(await setEntracteGate(true)).toBe(true);
+    expect(invokeMock).toHaveBeenCalledWith("set_entracte_gate", {
+      enabled: true,
+    });
+  });
+
   it("autostartEnabled invokes the probe command", async () => {
     invokeMock.mockResolvedValue(true);
     const { autostartEnabled } = await import("./ipc");
@@ -915,6 +933,13 @@ describe("ipc helpers (outside Tauri)", () => {
   it("notificationWindowPainted short-circuits without the backend (#267)", async () => {
     const { notificationWindowPainted } = await import("./ipc");
     await notificationWindowPainted();
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("entracte gate is off and echoes without the backend", async () => {
+    const { getEntracteGate, setEntracteGate } = await import("./ipc");
+    expect(await getEntracteGate()).toBe(false);
+    expect(await setEntracteGate(true)).toBe(true);
     expect(invokeMock).not.toHaveBeenCalled();
   });
 

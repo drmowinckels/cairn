@@ -116,6 +116,10 @@ Browser is an **opt-in plugin**, like calendar — it lives behind the [plugin b
 - **Only the domain is kept in memory for matching.** The tab `path` and `title` are dropped at the collector boundary; **incognito/private** and **unfocused** pushes are dropped; and the user's exclusion list (apps/domains/title patterns) is applied **before** any event reaches the rules engine. URLs are never persisted — only the resulting time entry, after the user accepts a suggestion.
 - **Never** scrape browser history databases or sqlite files. That breaks the trust model.
 
+## Entracte integration (#48)
+
+Cairn can keep the sister app [Entracte](https://github.com/drmowinckels/entracte)'s break schedule paused except while a Cairn timer is running. It is **off by default**. When on, Cairn sends `pause` / `resume` to Entracte over Entracte's own local IPC channel (a user-only Unix socket or named pipe, authenticated with Entracte's per-launch token), the same channel the `entracte` CLI uses. Nothing leaves the machine, no file is shared between the apps, and no Entracte data is read: the only thing Cairn learns is whether its request was accepted. If Entracte is not installed or not running, the request fails quietly and Cairn carries on. Turning the toggle off, or quitting Cairn, resumes Entracte so it is never left paused by an app that is gone.
+
 ## PM connectors
 
 Connectors are **opt-in plugins** that read a task list from a project-management tool so time can be attributed to it (see [PM_CONNECTORS](/PM_CONNECTORS)). A networked connector authenticates with a token the user supplies.
