@@ -6,12 +6,28 @@
 //! writes complete cleanly instead of being aborted mid-
 //! transaction (which is the bug the reviewers caught on PR #64).
 //!
-//! Triggered by every exit path: tray "Quit Cairn" (#54),
-//! `backup::delete_everything`, OS Cmd+Q, and SIGTERM.
+//! Two run-loop events reach it. `ExitRequested` fires for tray "Quit
+//! Cairn" (#54) and `backup::delete_everything` (both `app.exit`). OS
+//! Cmd+Q, an AppleScript `quit` and logout go through tao's
+//! `applicationWillTerminate`, which surfaces only as `RunEvent::Exit`.
+//! A tray quit sees both, so the hooks run behind [`first_exit`].
 
-use tauri::{AppHandle, Manager};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+
+use tauri::{AppHandle, Manager, RunEvent};
 
 use crate::AppState;
+
+/// Whether `event` is one of the two exit notifications (see module doc).
+pub(crate) fn is_exit_event(event: &RunEvent) -> bool {
+    matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit)
+}
+
+/// True exactly once per process, so a quit that raises both exit events
+/// runs the hooks a single time.
+pub(crate) fn first_exit(flag: &AtomicBool) -> bool {
+    !flag.swap(true, SeqCst)
+}
 
 /// Drain the DB pool: wait for every in-flight transaction to
 /// finish, then close. Safe to call when `AppState` hasn't been
@@ -37,6 +53,19 @@ pub(crate) async fn drain_db_pool<R: tauri::Runtime>(app: &AppHandle<R>) {
 #[cfg(not(target_os = "windows"))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_exit_is_true_once() {
+        let flag = AtomicBool::new(false);
+        assert!(first_exit(&flag));
+        assert!(!first_exit(&flag));
+    }
+
+    #[test]
+    fn exit_is_an_exit_event_and_ready_is_not() {
+        assert!(is_exit_event(&RunEvent::Exit));
+        assert!(!is_exit_event(&RunEvent::Ready));
+    }
 
     #[tokio::test]
     async fn drain_closes_the_pool() {

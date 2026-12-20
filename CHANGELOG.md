@@ -31,6 +31,12 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Fixed
 
+- **Cmd+Q now runs the shutdown hooks.** Only the tray's Quit went through
+  `ExitRequested`; a Cmd+Q, an AppleScript `quit` or a logout surfaced as
+  `Exit` alone, so the SQLite pool was never drained on those paths (an
+  in-flight write could be cut mid-transaction) and, with the new
+  Entracte gate, Entracte would have been left paused. Both exit events
+  now run the hooks, once.
 - **The popover no longer comes back blank after hours in the background.**
   macOS suspends the web process of a hidden WebKit view; after a long
   enough nap the popover reopened as an empty window with a scrollbar, and

@@ -1590,7 +1590,9 @@ pub fn run() {
             // lost. The helper lives in `shutdown.rs` so the
             // contract has tests (this closure can't be unit-
             // tested in a mock_app rig).
-            if let tauri::RunEvent::ExitRequested { .. } = &event {
+            static EXIT_HOOKS_RAN: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
+            if shutdown::is_exit_event(&event) && shutdown::first_exit(&EXIT_HOOKS_RAN) {
                 if let Some(state) = app_handle.try_state::<AppState>() {
                     tauri::async_runtime::block_on(entracte::release_on_exit(&state.db.pool));
                 }
