@@ -34,6 +34,12 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Fixed
 
+- **The JS bundle budget is 175 kB, with a reason.** The old 150 kB (then 152) was the bundle's size on the day size-limit was added, so every
+  honest feature since has scraped the line. The budget's job in a desktop
+  app that loads from disk is to catch an accidental 40 kB import, not to
+  ration features; 175 kB leaves room for react-dom 19.3 and a year of
+  work while still doing that. Any single PR adding more than a few kB
+  should say why in its description.
 - **The tracking reminder only fires while you are at the keyboard.** It
   used to fire on its 30-minute throttle whether or not anyone was there,
   so a locked or sleeping Mac collected reminders that could not paint,
