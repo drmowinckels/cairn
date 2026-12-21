@@ -24,6 +24,7 @@ describe("useWorkingHours", () => {
       startMinute: 8 * 60,
       endMinute: 16 * 60,
       throttleMinutes: 45,
+      days: [1, 2, 3, 4, 5],
     });
     const stored = JSON.parse(window.localStorage.getItem(KEY) ?? "{}");
     expect(stored.enabled).toBe(true);
@@ -84,5 +85,28 @@ describe("useWorkingHours", () => {
     expect(result.current.workingHours.startMinute).toBe(0);
     expect(result.current.workingHours.endMinute).toBe(24 * 60);
     expect(result.current.workingHours.throttleMinutes).toBe(1);
+  });
+
+  it("defaults to weekdays and toggles a day on and off", () => {
+    const { result } = renderHook(() => useWorkingHours());
+    expect(result.current.workingHours.days).toEqual([1, 2, 3, 4, 5]);
+    act(() => result.current.toggleDay(6));
+    expect(result.current.workingHours.days).toEqual([1, 2, 3, 4, 5, 6]);
+    act(() => result.current.toggleDay(1));
+    expect(result.current.workingHours.days).toEqual([2, 3, 4, 5, 6]);
+    const stored = JSON.parse(window.localStorage.getItem(KEY) ?? "{}");
+    expect(stored.days).toEqual([2, 3, 4, 5, 6]);
+  });
+
+  it("drops invalid stored days and keeps the valid ones", () => {
+    window.localStorage.setItem(
+      KEY,
+      JSON.stringify({ enabled: true, days: [0, 6, 6, 7, -1, "x", 2.5] }),
+    );
+    const { result } = renderHook(() => useWorkingHours());
+    expect(result.current.workingHours.days).toEqual([0, 6]);
+    window.localStorage.setItem(KEY, JSON.stringify({ days: "weekdays" }));
+    const second = renderHook(() => useWorkingHours());
+    expect(second.result.current.workingHours.days).toEqual([1, 2, 3, 4, 5]);
   });
 });
