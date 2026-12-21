@@ -5,11 +5,7 @@ import {
   inTauri,
   showTrackingReminder,
 } from "./ipc";
-import {
-  decidePrompt,
-  minuteOfDay,
-  type PromptSchedule,
-} from "./prompt-scheduler";
+import { decidePrompt, minuteOfDay } from "./prompt-scheduler";
 import type { WorkingHours } from "./use-working-hours";
 
 /** How often the reminder re-evaluates whether to prompt. */
@@ -60,12 +56,13 @@ export function useWorkingHoursReminder(
 
   const lastPromptRef = useRef<number | null>(null);
   // Keep the latest config without re-arming the interval each render.
-  const scheduleRef = useRef<PromptSchedule>(workingHours);
+  const scheduleRef = useRef<WorkingHours>(workingHours);
   scheduleRef.current = workingHours;
 
   const evaluate = useCallback(async () => {
     const schedule = scheduleRef.current;
     if (!schedule.enabled) return;
+    if (!schedule.days.includes(new Date(now()).getDay())) return;
     let running = false;
     let idle: number | null = null;
     try {

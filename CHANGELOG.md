@@ -8,6 +8,9 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Added
 
+- **The tracking reminder has a day picker.** Settings → Tracking & prompts →
+  Reminders → Days: Monday to Sunday, press to include. Defaults to Monday
+  through Friday, which is also what an existing schedule gets.
 - `[privacy]` **Entracte breaks only while a timer runs.** A new Integrations toggle
   (off by default) keeps the sister app Entracte's break schedule paused
   until you start a Cairn timer and hands it back when you stop, over

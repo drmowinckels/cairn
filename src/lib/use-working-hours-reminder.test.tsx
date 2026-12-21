@@ -10,6 +10,7 @@ const ALL_DAY: WorkingHours = {
   startMinute: 0,
   endMinute: 24 * 60,
   throttleMinutes: 30,
+  days: [0, 1, 2, 3, 4, 5, 6],
 };
 
 let nowMs = 1_000_000;
@@ -48,6 +49,19 @@ describe("useWorkingHoursReminder", () => {
   it("shows the reminder when no timer runs inside the window", async () => {
     const { show } = setup();
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+  });
+
+  it("stays quiet on a day that is not in the schedule", async () => {
+    const today = new Date(nowMs).getDay();
+    const { show, fetchRunning } = setup({
+      workingHours: {
+        ...ALL_DAY,
+        days: [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== today),
+      },
+    });
+    await act(async () => {});
+    expect(fetchRunning).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
   });
 
   it("skips the backend entirely while disabled", async () => {

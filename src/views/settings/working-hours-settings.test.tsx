@@ -60,6 +60,7 @@ function stubWorkingHours(
     setStartMinute: vi.fn(),
     setEndMinute: vi.fn(),
     setThrottleMinutes: vi.fn(),
+    toggleDay: vi.fn(),
     ...overrides,
   };
 }
@@ -214,5 +215,24 @@ describe("WorkingHoursSection", () => {
       target: { value: "60" },
     });
     expect(setThrottleMinutes).toHaveBeenCalledWith(60);
+  });
+
+  it("shows the day picker with the stored days pressed and toggles one", () => {
+    const toggleDay = vi.fn();
+    renderWith(
+      stubWorkingHours(
+        { ...WORKING_HOURS_OFF, enabled: true, days: [1, 2, 3, 4, 5] },
+        { toggleDay },
+      ),
+    );
+    const sat = screen.getByRole("button", { name: /^saturday$/i });
+    expect(sat.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      screen
+        .getByRole("button", { name: /^monday$/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(sat);
+    expect(toggleDay).toHaveBeenCalledWith(6);
   });
 });

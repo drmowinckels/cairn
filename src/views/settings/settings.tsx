@@ -218,6 +218,16 @@ const DETECTION_OPTIONS: Array<{ value: DetectionPrompts; label: string }> = [
 ];
 
 const REMINDER_THROTTLES = [15, 30, 60, 120];
+/** Monday-first, as JS `getDay()` numbers with a short and a full label. */
+const REMINDER_DAYS: ReadonlyArray<readonly [number, string, string]> = [
+  [1, "Mo", "Monday"],
+  [2, "Tu", "Tuesday"],
+  [3, "We", "Wednesday"],
+  [4, "Th", "Thursday"],
+  [5, "Fr", "Friday"],
+  [6, "Sa", "Saturday"],
+  [0, "Su", "Sunday"],
+];
 const TASK_SWITCH_DWELLS = [30, 60, 120, 300];
 
 /** minutes-since-midnight → the 24-hour `HH:MM` a `TimeField` takes. */
@@ -955,6 +965,27 @@ function WorkingHoursSection({ workingHours }: WorkingHoursSectionProps) {
                 if (m !== null) workingHours.setEndMinute(m);
               }}
             />
+          </SetRow>
+
+          <SetRow label="Days" hint="Which days the reminder is on.">
+            <div
+              className="seg seg--sm"
+              role="group"
+              aria-label="Reminder days"
+            >
+              {REMINDER_DAYS.map(([day, short, full]) => (
+                <button
+                  key={day}
+                  type="button"
+                  className={`seg-btn${cfg.days.includes(day) ? " is-on" : ""}`}
+                  aria-pressed={cfg.days.includes(day)}
+                  aria-label={full}
+                  onClick={() => workingHours.toggleDay(day)}
+                >
+                  {short}
+                </button>
+              ))}
+            </div>
           </SetRow>
 
           <SetRow
