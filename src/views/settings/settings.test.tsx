@@ -343,6 +343,25 @@ describe("SettingsView (browser-dev mode)", () => {
     ).toBeNull();
   });
 
+  it("hides the long-running threshold while the warning is off", () => {
+    render(
+      <SettingsView
+        density="comfy"
+        a11y={stubA11y()}
+        capture={stubCapture()}
+        longRunning={{
+          prefs: { enabled: false, afterMinutes: 240 },
+          setEnabled: vi.fn(),
+          setAfterMinutes: vi.fn(),
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("switch", { name: /warn about long-running timers/i }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /warn after/i })).toBeNull();
+  });
+
   it("renders the long-running warning toggle and threshold and drives both setters", () => {
     const setEnabled = vi.fn();
     const setAfterMinutes = vi.fn();

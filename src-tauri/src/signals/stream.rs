@@ -717,7 +717,12 @@ async fn idle_source_with(
         let now = std::time::SystemTime::now();
         let since_last_tick = now.duration_since(last_tick).unwrap_or_default();
         last_tick = now;
-        if let Some(gap) = suspended_gap_seconds(since_last_tick, interval) {
+        // Only once the OS reader has worked: where it never does (Wayland)
+        // a gap would be the sole reading the driver ever sees and would
+        // latch `idle_since` with no real reading to clear it.
+        if let Some(gap) =
+            suspended_gap_seconds(since_last_tick, interval).filter(|_| last.seconds.is_some())
+        {
             log::info!("idle source: {gap}s gap between ticks; treating it as idle time");
             let asleep = IdleState { seconds: Some(gap) };
             if !push_or_drop(&tx, SignalEvent::Idle(asleep)) {
@@ -768,43 +773,49 @@ mod tests {
     use super::*;
     use crate::signals::window::FrontWindow;
 
-    /// A `current_thread` runtime, so a blocking `std::thread::sleep` on
-    /// the test thread stops the poller's ticks the way a sleeping machine
-    /// does. Generous margins (5x the interval) keep it steady under CI load.
+    fn present() -> Option<u64> {
+        Some(0)
+    }
+
+    fn unavailable() -> Option<u64> {
+        None
+    }
+
+    /// Timing for the poller tests: a `current_thread` runtime, so a
+    /// blocking `std::thread::sleep` on the test thread stops the ticks the
+    /// way a sleeping machine does. The block is over five intervals and
+    /// every positive wait has a 2 s timeout; there is no tight negative
+    /// timing assertion, so a slow runner cannot fail these.
+    const POLL: Duration = Duration::from_millis(200);
+    const BLOCK: Duration = Duration::from_millis(1100);
+
     #[tokio::test]
     async fn idle_source_reports_a_tick_gap_as_idle_time_and_exits_when_closed() {
-        fn unavailable() -> Option<u64> {
-            None
-        }
-        let interval = Duration::from_millis(50);
         let (tx, mut rx) = mpsc::channel::<SignalEvent>(8);
-        let handle = tokio::spawn(idle_source_with(tx, interval, unavailable));
+        let handle = tokio::spawn(idle_source_with(tx, POLL, present));
 
-        // Ticks run; an unavailable reading that stays unavailable pushes nothing.
-        tokio::time::sleep(Duration::from_millis(120)).await;
-        assert!(rx.try_recv().is_err(), "steady None reading is not pushed");
-
-        std::thread::sleep(interval * 5);
         let first = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .expect("first reading arrives")
+            .expect("channel open");
+        assert!(
+            matches!(first, SignalEvent::Idle(IdleState { seconds: Some(0) })),
+            "first real reading is pushed, got {first:?}"
+        );
+
+        std::thread::sleep(BLOCK);
+        let gap = tokio::time::timeout(Duration::from_secs(2), rx.recv())
             .await
             .expect("gap reading arrives")
             .expect("channel open");
         assert!(
-            matches!(first, SignalEvent::Idle(IdleState { seconds: Some(_) })),
-            "the gap is pushed as an idle reading, got {first:?}"
-        );
-        let second = tokio::time::timeout(Duration::from_secs(2), rx.recv())
-            .await
-            .expect("real reading arrives")
-            .expect("channel open");
-        assert!(
-            matches!(second, SignalEvent::Idle(IdleState { seconds: None })),
-            "the real reading follows and flips availability back, got {second:?}"
+            matches!(gap, SignalEvent::Idle(IdleState { seconds: Some(1) })),
+            "the ~1.1 s gap is pushed as a 1 s idle reading, got {gap:?}"
         );
 
         // Receiver gone: the next gap push finds the channel closed and the source exits.
         drop(rx);
-        std::thread::sleep(interval * 5);
+        std::thread::sleep(BLOCK);
         tokio::time::timeout(Duration::from_secs(2), handle)
             .await
             .expect("source exits once the channel is closed")
@@ -812,20 +823,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn idle_source_ignores_a_gap_while_the_reader_has_never_worked() {
+        let (tx, mut rx) = mpsc::channel::<SignalEvent>(8);
+        let handle = tokio::spawn(idle_source_with(tx, POLL, unavailable));
+        tokio::time::sleep(POLL).await;
+        std::thread::sleep(BLOCK);
+        tokio::time::sleep(POLL).await;
+        assert!(
+            rx.try_recv().is_err(),
+            "no reading at all: a gap alone must not become one"
+        );
+        handle.abort();
+    }
+
+    #[tokio::test]
     async fn idle_source_exits_when_a_regular_push_finds_the_channel_closed() {
-        fn present() -> Option<u64> {
-            Some(0)
-        }
         let (tx, rx) = mpsc::channel::<SignalEvent>(8);
         drop(rx);
         // First tick: availability flips None → Some, so it pushes, finds
         // the channel closed and returns.
-        tokio::time::timeout(
-            Duration::from_secs(2),
-            idle_source_with(tx, Duration::from_millis(50), present),
-        )
-        .await
-        .expect("source exits on the first closed push");
+        tokio::time::timeout(Duration::from_secs(2), idle_source_with(tx, POLL, present))
+            .await
+            .expect("source exits on the first closed push");
     }
 
     #[tokio::test]
@@ -833,20 +852,14 @@ mod tests {
         fn boom() -> Option<u64> {
             panic!("reader exploded")
         }
-        let interval = Duration::from_millis(50);
-        let (tx, rx) = mpsc::channel::<SignalEvent>(8);
-        let handle = tokio::spawn(idle_source_with(tx, interval, boom));
-        tokio::time::sleep(Duration::from_millis(120)).await;
+        let (tx, _rx) = mpsc::channel::<SignalEvent>(8);
+        let handle = tokio::spawn(idle_source_with(tx, POLL, boom));
+        tokio::time::sleep(POLL * 2).await;
         assert!(
             !handle.is_finished(),
             "a panicking read is logged, not fatal"
         );
-        drop(rx);
-        std::thread::sleep(interval * 5);
-        tokio::time::timeout(Duration::from_secs(2), handle)
-            .await
-            .expect("source exits once the channel is closed")
-            .expect("source task did not panic");
+        handle.abort();
     }
 
     #[test]

@@ -74,8 +74,8 @@ export function useLongRunningWarning(opts: UseLongRunningWarningOpts): void {
       if (key === lastShownRef.current) return;
       const idle = await fetchIdle();
       if (idle !== null && idle >= REMINDER_PRESENT_SECONDS) return;
-      lastShownRef.current = key;
       await show();
+      lastShownRef.current = key;
     } catch (e) {
       console.error("useLongRunningWarning: evaluate failed", e);
     }

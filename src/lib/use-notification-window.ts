@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   currentRunning,
@@ -100,6 +100,9 @@ export function useNotificationWindow(
   const [suggestion, setSuggestion] = useState<RuleMatchEvent | null>(null);
   const [reminder, setReminder] = useState(false);
   const [longRunning, setLongRunning] = useState<BackendEntry | null>(null);
+  // Read inside the long-running listener without re-subscribing per render.
+  const pendingRef = useRef(false);
+  pendingRef.current = suggestion !== null || reminder;
   const [projects, setProjects] = useState<Project[]>([]);
 
   useEffect(() => {
@@ -149,7 +152,16 @@ export function useNotificationWindow(
       // since. Read live, and show nothing for a timer that is gone.
       void fetchRunning()
         .then((entry) => {
-          if (!cancelled) setLongRunning(entry);
+          if (cancelled) return;
+          setLongRunning(entry);
+          // Shown for a timer that is gone: hide again unless another
+          // card is pending, or the empty window sits there until the
+          // paint watchdog clears it.
+          if (!entry && !pendingRef.current) {
+            dismissFn().catch((e) =>
+              console.error("dismiss_suggestion_notification failed", e),
+            );
+          }
         })
         .catch((e) => console.error("notification: current_running failed", e));
     })
@@ -169,7 +181,7 @@ export function useNotificationWindow(
       if (unlistenReminder) unlistenReminder();
       if (unlistenLongRunning) unlistenLongRunning();
     };
-  }, [enabled, listenFn, fetchPending, fetchRunning]);
+  }, [enabled, listenFn, fetchPending, fetchRunning, dismissFn]);
 
   // Resolve the project list whenever something is on screen: the chip
   // needs the matched project's name/color, the reminder offers the list.
@@ -210,7 +222,6 @@ export function useNotificationWindow(
     const current = suggestion;
     setSuggestion(null);
     setReminder(false);
-    setLongRunning(null);
     if (current) {
       try {
         await snooze(current.ruleId, snoozeSeconds);
@@ -218,12 +229,15 @@ export function useNotificationWindow(
         console.error("useNotificationWindow: snooze_rule failed", e);
       }
     }
+    // A long-running warning the suggestion was covering surfaces now
+    // instead of being thrown away with it.
+    if (longRunning) return;
     try {
       await dismissFn();
     } catch (e) {
       console.error("dismiss_suggestion_notification failed", e);
     }
-  }, [suggestion, snooze, snoozeSeconds, dismissFn]);
+  }, [suggestion, longRunning, snooze, snoozeSeconds, dismissFn]);
 
   const confirm = useCallback(async () => {
     if (!suggestion) return;

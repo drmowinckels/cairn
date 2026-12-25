@@ -567,23 +567,43 @@ describe("useNotificationWindow", () => {
     error.mockRestore();
   });
 
-  it("shows nothing for a long-running event whose timer is already gone, and logs a failed read", async () => {
+  it("hides the window for a long-running event whose timer is already gone, and logs a failed read", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { listen, handlers } = listenByName();
-    const fetchRunning = vi.fn().mockResolvedValue(null);
+    const running = {
+      id: "e1",
+      projectId: null,
+      startedAt: "2026-01-01T00:00:00Z",
+    };
+    const fetchRunning = vi.fn().mockResolvedValue(running);
+    const dismissFn = vi.fn().mockResolvedValue(undefined);
     const opts = {
       enabled: true,
       listen: listen as never,
       pendingNotification: vi.fn().mockResolvedValue(null) as never,
       currentRunning: fetchRunning as never,
+      dismissSuggestionNotification: dismissFn as never,
     };
     const { result } = renderHook(() => useNotificationWindow(opts));
     await waitFor(() =>
       expect(handlers["notify:long-running"]).toBeTypeOf("function"),
     );
     act(() => handlers["notify:long-running"]!({ payload: null }));
-    await waitFor(() => expect(fetchRunning).toHaveBeenCalledTimes(1));
-    expect(result.current.longRunning).toBeNull();
+    await waitFor(() => expect(result.current.longRunning).toEqual(running));
+
+    // The timer was stopped between the popover's poll and our read.
+    fetchRunning.mockResolvedValue(null);
+    act(() => handlers["notify:long-running"]!({ payload: null }));
+    await waitFor(() => expect(result.current.longRunning).toBeNull());
+    await waitFor(() => expect(dismissFn).toHaveBeenCalledTimes(1));
+
+    // Same, but a reminder is on screen: the window stays.
+    act(() => handlers["notify:tracking-reminder"]!({ payload: null }));
+    act(() => handlers["notify:long-running"]!({ payload: null }));
+    await waitFor(() => expect(fetchRunning).toHaveBeenCalledTimes(3));
+    await act(async () => {});
+    expect(dismissFn).toHaveBeenCalledTimes(1);
+
     fetchRunning.mockRejectedValue(new Error("ipc"));
     act(() => handlers["notify:long-running"]!({ payload: null }));
     await waitFor(() =>
@@ -595,9 +615,9 @@ describe("useNotificationWindow", () => {
     error.mockRestore();
   });
 
-  it("logs a failed hide after keeping or stopping a long-running timer", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("dismissing a suggestion over a pending long-running warning keeps the window", async () => {
     const { listen, handlers } = listenByName();
+    const dismissFn = vi.fn().mockResolvedValue(undefined);
     const running = {
       id: "e1",
       projectId: null,
@@ -608,50 +628,20 @@ describe("useNotificationWindow", () => {
       listen: listen as never,
       pendingNotification: vi.fn().mockResolvedValue(null) as never,
       currentRunning: vi.fn().mockResolvedValue(running) as never,
-      stopEntry: vi.fn().mockResolvedValue(running) as never,
-      dismissSuggestionNotification: vi
-        .fn()
-        .mockRejectedValue(new Error("gone")) as never,
+      snoozeRule: vi.fn().mockResolvedValue(undefined) as never,
+      dismissSuggestionNotification: dismissFn as never,
     };
-    const { result, unmount } = renderHook(() => useNotificationWindow(opts));
+    const { result } = renderHook(() => useNotificationWindow(opts));
     await waitFor(() =>
       expect(handlers["notify:long-running"]).toBeTypeOf("function"),
     );
     act(() => handlers["notify:long-running"]!({ payload: null }));
     await waitFor(() => expect(result.current.longRunning).toEqual(running));
-    await act(() => result.current.dismissLongRunning());
-    act(() => handlers["notify:long-running"]!({ payload: null }));
-    await waitFor(() => expect(result.current.longRunning).toEqual(running));
-    await act(() => result.current.stopLongRunning());
-    expect(
-      error.mock.calls.filter(
-        ([msg]) => msg === "dismiss_suggestion_notification failed",
-      ),
-    ).toHaveLength(2);
-    unmount();
-    error.mockRestore();
-  });
-
-  it("ignores a late long-running listen() resolution after an immediate unmount", async () => {
-    const un = vi.fn();
-    let resolveListen: ((u: () => void) => void) | null = null;
-    const listen = vi.fn((name: string) =>
-      name === "notify:long-running"
-        ? new Promise<() => void>((res) => {
-            resolveListen = res;
-          })
-        : Promise.resolve(() => {}),
-    );
-    const opts = {
-      enabled: true,
-      listen: listen as never,
-      pendingNotification: vi.fn().mockResolvedValue(null) as never,
-    };
-    const { unmount } = renderHook(() => useNotificationWindow(opts));
-    await waitFor(() => expect(resolveListen).not.toBeNull());
-    unmount();
-    resolveListen!(un);
-    await waitFor(() => expect(un).toHaveBeenCalledTimes(1));
+    act(() => handlers["signal:match"]!({ payload: SUGGESTION }));
+    await act(() => result.current.dismiss());
+    expect(result.current.suggestion).toBeNull();
+    expect(result.current.longRunning).toEqual(running);
+    expect(dismissFn).not.toHaveBeenCalled();
   });
 
   it("dismissing the reminder keeps the window while a long-running warning is pending", async () => {

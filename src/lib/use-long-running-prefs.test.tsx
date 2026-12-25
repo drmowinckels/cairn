@@ -37,6 +37,12 @@ describe("useLongRunningPrefs", () => {
       enabled: false,
       afterMinutes: LONG_RUNNING_DEFAULT.afterMinutes,
     });
+    window.localStorage.setItem(
+      KEY,
+      JSON.stringify({ enabled: true, afterMinutes: "240" }),
+    );
+    const { result: stringy } = renderHook(() => useLongRunningPrefs());
+    expect(stringy.current.prefs).toEqual(LONG_RUNNING_DEFAULT);
     window.localStorage.setItem(KEY, "{not json");
     const { result: broken } = renderHook(() => useLongRunningPrefs());
     expect(broken.current.prefs).toEqual(LONG_RUNNING_DEFAULT);

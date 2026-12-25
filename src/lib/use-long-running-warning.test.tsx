@@ -124,6 +124,38 @@ describe("useLongRunningWarning", () => {
     }
   });
 
+  it("does nothing outside Tauri", async () => {
+    const { fetchRunning, show } = setup({ enabled: false });
+    await act(async () => {});
+    expect(fetchRunning).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it("retries on the next poll when showing the window failed", async () => {
+    vi.useFakeTimers();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const show = vi.fn().mockRejectedValue(new Error("window missing"));
+      setup({ show, pollMs: 1000 });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(show).toHaveBeenCalledTimes(1);
+      show.mockResolvedValue(undefined);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(show).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(show).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      error.mockRestore();
+    }
+  });
+
   it("logs and carries on when the backend fails", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { show } = setup({
