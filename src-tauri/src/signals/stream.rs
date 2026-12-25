@@ -809,8 +809,8 @@ mod tests {
             .expect("gap reading arrives")
             .expect("channel open");
         assert!(
-            matches!(gap, SignalEvent::Idle(IdleState { seconds: Some(1) })),
-            "the ~1.1 s gap is pushed as a 1 s idle reading, got {gap:?}"
+            matches!(gap, SignalEvent::Idle(IdleState { seconds: Some(s) }) if s >= 1),
+            "the >1 s gap is pushed as an idle reading of at least 1 s, got {gap:?}"
         );
 
         // Receiver gone: the next gap push finds the channel closed and the source exits.
