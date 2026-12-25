@@ -811,6 +811,44 @@ mod tests {
             .expect("source task did not panic");
     }
 
+    #[tokio::test]
+    async fn idle_source_exits_when_a_regular_push_finds_the_channel_closed() {
+        fn present() -> Option<u64> {
+            Some(0)
+        }
+        let (tx, rx) = mpsc::channel::<SignalEvent>(8);
+        drop(rx);
+        // First tick: availability flips None → Some, so it pushes, finds
+        // the channel closed and returns.
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            idle_source_with(tx, Duration::from_millis(50), present),
+        )
+        .await
+        .expect("source exits on the first closed push");
+    }
+
+    #[tokio::test]
+    async fn idle_source_survives_a_panicking_reader() {
+        fn boom() -> Option<u64> {
+            panic!("reader exploded")
+        }
+        let interval = Duration::from_millis(50);
+        let (tx, rx) = mpsc::channel::<SignalEvent>(8);
+        let handle = tokio::spawn(idle_source_with(tx, interval, boom));
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        assert!(
+            !handle.is_finished(),
+            "a panicking read is logged, not fatal"
+        );
+        drop(rx);
+        std::thread::sleep(interval * 5);
+        tokio::time::timeout(Duration::from_secs(2), handle)
+            .await
+            .expect("source exits once the channel is closed")
+            .expect("source task did not panic");
+    }
+
     #[test]
     fn suspended_gap_is_only_reported_after_a_missed_tick() {
         let interval = Duration::from_secs(15);
