@@ -696,6 +696,16 @@ pub fn suspended_gap_seconds(since_last_tick: Duration, interval: Duration) -> O
 }
 
 async fn idle_source(tx: mpsc::Sender<SignalEvent>, interval: Duration) {
+    idle_source_with(tx, interval, crate::signals::idle::seconds_since_input).await
+}
+
+/// `idle_source` with the OS reader injected, so a test can run the loop
+/// without reading the host's real input state.
+async fn idle_source_with(
+    tx: mpsc::Sender<SignalEvent>,
+    interval: Duration,
+    read: fn() -> Option<u64>,
+) {
     let mut last = IdleState::default();
     let mut ticker = tokio::time::interval(interval);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -720,18 +730,17 @@ async fn idle_source(tx: mpsc::Sender<SignalEvent>, interval: Duration) {
         // query returned None" (permission denied / Wayland) and
         // must be logged loudly — silently folding it into the
         // same `None` would mask a real bug.
-        let seconds =
-            match tokio::task::spawn_blocking(crate::signals::idle::seconds_since_input).await {
-                Ok(v) => v,
-                Err(e) if e.is_panic() => {
-                    log::error!("idle source spawn_blocking panicked: {e}");
-                    None
-                }
-                Err(e) => {
-                    log::warn!("idle source spawn_blocking error: {e}");
-                    None
-                }
-            };
+        let seconds = match tokio::task::spawn_blocking(read).await {
+            Ok(v) => v,
+            Err(e) if e.is_panic() => {
+                log::error!("idle source spawn_blocking panicked: {e}");
+                None
+            }
+            Err(e) => {
+                log::warn!("idle source spawn_blocking error: {e}");
+                None
+            }
+        };
         let current = IdleState { seconds };
         // Push when the 30s bucket changes — fine-grained "one more
         // second idle" events would arm the debounce on every tick
@@ -758,6 +767,49 @@ async fn idle_source(tx: mpsc::Sender<SignalEvent>, interval: Duration) {
 mod tests {
     use super::*;
     use crate::signals::window::FrontWindow;
+
+    /// A `current_thread` runtime, so a blocking `std::thread::sleep` on
+    /// the test thread stops the poller's ticks the way a sleeping machine
+    /// does. Generous margins (5x the interval) keep it steady under CI load.
+    #[tokio::test]
+    async fn idle_source_reports_a_tick_gap_as_idle_time_and_exits_when_closed() {
+        fn unavailable() -> Option<u64> {
+            None
+        }
+        let interval = Duration::from_millis(50);
+        let (tx, mut rx) = mpsc::channel::<SignalEvent>(8);
+        let handle = tokio::spawn(idle_source_with(tx, interval, unavailable));
+
+        // Ticks run; an unavailable reading that stays unavailable pushes nothing.
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        assert!(rx.try_recv().is_err(), "steady None reading is not pushed");
+
+        std::thread::sleep(interval * 5);
+        let first = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .expect("gap reading arrives")
+            .expect("channel open");
+        assert!(
+            matches!(first, SignalEvent::Idle(IdleState { seconds: Some(_) })),
+            "the gap is pushed as an idle reading, got {first:?}"
+        );
+        let second = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .expect("real reading arrives")
+            .expect("channel open");
+        assert!(
+            matches!(second, SignalEvent::Idle(IdleState { seconds: None })),
+            "the real reading follows and flips availability back, got {second:?}"
+        );
+
+        // Receiver gone: the next gap push finds the channel closed and the source exits.
+        drop(rx);
+        std::thread::sleep(interval * 5);
+        tokio::time::timeout(Duration::from_secs(2), handle)
+            .await
+            .expect("source exits once the channel is closed")
+            .expect("source task did not panic");
+    }
 
     #[test]
     fn suspended_gap_is_only_reported_after_a_missed_tick() {
