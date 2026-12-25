@@ -19,6 +19,8 @@ import { useTaskSwitchPrefs } from "../../lib/use-task-switch-prefs";
 import { useRequiredFieldsPrefs } from "../../lib/use-required-fields-prefs";
 import { useSuggestionNotifier } from "../../lib/use-suggestion-notifier";
 import { useWorkingHoursReminder } from "../../lib/use-working-hours-reminder";
+import { useLongRunningPrefs } from "../../lib/use-long-running-prefs";
+import { useLongRunningWarning } from "../../lib/use-long-running-warning";
 import { useUpdatePrefs } from "../../lib/use-update-prefs";
 import { useUpdateCheck } from "../../lib/use-update-check";
 import { useTimer } from "../../lib/use-timer";
@@ -106,6 +108,7 @@ function PopoverShell({
   const rounding = useRoundingPrefs();
   const dateTimeFormat = useDateTimeFormat();
   const workingHours = useWorkingHours();
+  const longRunning = useLongRunningPrefs();
   const workdayReview = useWorkdayReviewPrefs();
   const taskSwitch = useTaskSwitchPrefs();
   const requiredFields = useRequiredFieldsPrefs();
@@ -143,6 +146,7 @@ function PopoverShell({
   // and one more: a reminder to open Cairn is useless inside Cairn, so it
   // shows in the notify window whether or not the popover is open (#348).
   useWorkingHoursReminder({ workingHours: workingHours.workingHours });
+  useLongRunningWarning({ prefs: longRunning.prefs });
 
   // Clear any stale palette-action error when the palette reopens —
   // the user is starting a fresh attempt.
@@ -475,6 +479,7 @@ function PopoverShell({
               rounding={rounding}
               dateTimeFormat={dateTimeFormat}
               workingHours={workingHours}
+              longRunning={longRunning}
               taskSwitch={taskSwitch}
               requiredFields={requiredFields}
               updatePrefs={updatePrefs}

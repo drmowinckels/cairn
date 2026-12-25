@@ -28,6 +28,13 @@ const startTracking = vi.fn().mockResolvedValue(undefined);
 const dismissReminder = vi.fn().mockResolvedValue(undefined);
 let suggestion: RuleMatchEvent | null = SUGGESTION;
 let reminder = false;
+let longRunning: {
+  id: string;
+  projectId: string | null;
+  startedAt: string;
+} | null = null;
+const stopLongRunning = vi.fn().mockResolvedValue(undefined);
+const dismissLongRunning = vi.fn().mockResolvedValue(undefined);
 const projects: Project[] = [AURORA];
 let projectsById: Record<string, Project> = { p1: AURORA };
 
@@ -41,6 +48,9 @@ vi.mock("../../lib/use-notification-window", () => ({
     dismiss,
     startTracking,
     dismissReminder,
+    longRunning,
+    stopLongRunning,
+    dismissLongRunning,
   }),
 }));
 
@@ -57,6 +67,7 @@ afterEach(() => {
   vi.clearAllMocks();
   suggestion = SUGGESTION;
   reminder = false;
+  longRunning = null;
   projectsById = { p1: AURORA };
 });
 
@@ -143,6 +154,44 @@ describe("NotificationWindow", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(dismissReminder).toHaveBeenCalledTimes(3);
     expect(dismiss).not.toHaveBeenCalled();
+  });
+
+  it("renders the long-running warning with the project and elapsed time", () => {
+    suggestion = null;
+    reminder = true;
+    longRunning = {
+      id: "e1",
+      projectId: "p1",
+      startedAt: new Date(Date.now() - 5 * 3_600_000).toISOString(),
+    };
+    render(<NotificationWindow />);
+    const region = screen.getByRole("region", { name: /long-running timer/i });
+    expect(region.textContent).toContain("Aurora");
+    expect(region.textContent).toMatch(/5h \dm/);
+    expect(
+      screen.queryByRole("region", { name: /start tracking reminder/i }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /stop timer/i }));
+    expect(stopLongRunning).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /keep going/i }));
+    expect(dismissLongRunning).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(dismissLongRunning).toHaveBeenCalledTimes(2);
+  });
+
+  it("the long-running warning names no project when the timer has none", () => {
+    suggestion = null;
+    longRunning = {
+      id: "e1",
+      projectId: null,
+      startedAt: new Date().toISOString(),
+    };
+    render(<NotificationWindow />);
+    expect(
+      screen.getByRole("region", { name: /long-running timer/i }).textContent,
+    ).toMatch(/This timer has been running for 0m/);
+    fireEvent.click(screen.getByRole("button", { name: /dismiss warning/i }));
+    expect(dismissLongRunning).toHaveBeenCalledTimes(1);
   });
 
   it("a pending suggestion takes precedence over the reminder", () => {

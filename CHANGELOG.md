@@ -8,6 +8,20 @@ as the GitHub Release body, so keep the most recent version at the top.
 
 ### Added
 
+- **Cairn asks about long-running timers.** Once a timer has run past a
+  threshold (on by default, 4 h, again at each multiple) the notify window
+  asks "Still tracking?" with a Stop button, as soon as you are back at the
+  keyboard. Settings → Tracking & prompts → Long-running timers sets the
+  threshold or turns it off. Nothing stops until you tap.
+
+### Fixed
+
+- **A closed lid now counts as idle time.** The idle detector only watched
+  the OS "seconds since input" counter, which the wake-up keypress resets
+  before Cairn can see it, so a timer left running through a sleep was never
+  questioned. The poller now notices the gap in its own ticks and treats it
+  as idle, so the usual idle prompt appears when you return.
+
 - **The tracking reminder has a day picker.** Settings → Tracking & prompts →
   Reminders → Days: Monday to Sunday, press to include. Defaults to Monday
   through Friday, which is also what an existing schedule gets.

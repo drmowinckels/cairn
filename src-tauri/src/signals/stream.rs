@@ -684,29 +684,68 @@ pub(crate) async fn calendar_source(
     }
 }
 
+/// A tick that arrives more than one interval late means the process was
+/// suspended (lid closed, machine asleep). The OS idle counter is useless
+/// for that stretch: the keypress or lid-open that woke the machine reset
+/// it before the poller could observe it. The gap itself is the honest
+/// "seconds since input" reading, so the caller feeds it to the driver as
+/// one — the driver then sees the idle period and prompts on the next real
+/// reading, exactly as if the user had walked away with the lid open.
+pub fn suspended_gap_seconds(since_last_tick: Duration, interval: Duration) -> Option<u64> {
+    (since_last_tick > interval * 2).then_some(since_last_tick.as_secs())
+}
+
 async fn idle_source(tx: mpsc::Sender<SignalEvent>, interval: Duration) {
+    idle_source_with(tx, interval, crate::signals::idle::seconds_since_input).await
+}
+
+/// `idle_source` with the OS reader injected, so a test can run the loop
+/// without reading the host's real input state.
+async fn idle_source_with(
+    tx: mpsc::Sender<SignalEvent>,
+    interval: Duration,
+    read: fn() -> Option<u64>,
+) {
     let mut last = IdleState::default();
     let mut ticker = tokio::time::interval(interval);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // Wall clock on purpose: `Instant` does not advance while the machine
+    // sleeps on macOS, which is the very gap this measures.
+    let mut last_tick = std::time::SystemTime::now();
     loop {
         ticker.tick().await;
+        let now = std::time::SystemTime::now();
+        let since_last_tick = now.duration_since(last_tick).unwrap_or_default();
+        last_tick = now;
+        // Only once the OS reader has worked: where it never does (Wayland)
+        // a gap would be the sole reading the driver ever sees and would
+        // latch `idle_since` with no real reading to clear it.
+        if let Some(gap) =
+            suspended_gap_seconds(since_last_tick, interval).filter(|_| last.seconds.is_some())
+        {
+            log::info!("idle source: {gap}s gap between ticks; treating it as idle time");
+            let asleep = IdleState { seconds: Some(gap) };
+            if !push_or_drop(&tx, SignalEvent::Idle(asleep)) {
+                return;
+            }
+            last = asleep;
+        }
         // Mirror window_source's JoinError handling. A panic in the
         // blocking task is a different failure mode from "the OS
         // query returned None" (permission denied / Wayland) and
         // must be logged loudly — silently folding it into the
         // same `None` would mask a real bug.
-        let seconds =
-            match tokio::task::spawn_blocking(crate::signals::idle::seconds_since_input).await {
-                Ok(v) => v,
-                Err(e) if e.is_panic() => {
-                    log::error!("idle source spawn_blocking panicked: {e}");
-                    None
-                }
-                Err(e) => {
-                    log::warn!("idle source spawn_blocking error: {e}");
-                    None
-                }
-            };
+        let seconds = match tokio::task::spawn_blocking(read).await {
+            Ok(v) => v,
+            Err(e) if e.is_panic() => {
+                log::error!("idle source spawn_blocking panicked: {e}");
+                None
+            }
+            Err(e) => {
+                log::warn!("idle source spawn_blocking error: {e}");
+                None
+            }
+        };
         let current = IdleState { seconds };
         // Push when the 30s bucket changes — fine-grained "one more
         // second idle" events would arm the debounce on every tick
@@ -733,6 +772,116 @@ async fn idle_source(tx: mpsc::Sender<SignalEvent>, interval: Duration) {
 mod tests {
     use super::*;
     use crate::signals::window::FrontWindow;
+
+    fn present() -> Option<u64> {
+        Some(0)
+    }
+
+    fn unavailable() -> Option<u64> {
+        None
+    }
+
+    /// Timing for the poller tests: a `current_thread` runtime, so a
+    /// blocking `std::thread::sleep` on the test thread stops the ticks the
+    /// way a sleeping machine does. The block is over five intervals and
+    /// every positive wait has a 2 s timeout; there is no tight negative
+    /// timing assertion, so a slow runner cannot fail these.
+    const POLL: Duration = Duration::from_millis(200);
+    const BLOCK: Duration = Duration::from_millis(1100);
+
+    #[tokio::test]
+    async fn idle_source_reports_a_tick_gap_as_idle_time_and_exits_when_closed() {
+        let (tx, mut rx) = mpsc::channel::<SignalEvent>(8);
+        let handle = tokio::spawn(idle_source_with(tx, POLL, present));
+
+        let first = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .expect("first reading arrives")
+            .expect("channel open");
+        assert!(
+            matches!(first, SignalEvent::Idle(IdleState { seconds: Some(0) })),
+            "first real reading is pushed, got {first:?}"
+        );
+
+        std::thread::sleep(BLOCK);
+        let gap = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .expect("gap reading arrives")
+            .expect("channel open");
+        assert!(
+            matches!(gap, SignalEvent::Idle(IdleState { seconds: Some(s) }) if s >= 1),
+            "the >1 s gap is pushed as an idle reading of at least 1 s, got {gap:?}"
+        );
+
+        // Receiver gone: the next gap push finds the channel closed and the source exits.
+        drop(rx);
+        std::thread::sleep(BLOCK);
+        tokio::time::timeout(Duration::from_secs(2), handle)
+            .await
+            .expect("source exits once the channel is closed")
+            .expect("source task did not panic");
+    }
+
+    #[tokio::test]
+    async fn idle_source_ignores_a_gap_while_the_reader_has_never_worked() {
+        let (tx, mut rx) = mpsc::channel::<SignalEvent>(8);
+        let handle = tokio::spawn(idle_source_with(tx, POLL, unavailable));
+        tokio::time::sleep(POLL).await;
+        std::thread::sleep(BLOCK);
+        tokio::time::sleep(POLL).await;
+        assert!(
+            rx.try_recv().is_err(),
+            "no reading at all: a gap alone must not become one"
+        );
+        handle.abort();
+    }
+
+    #[tokio::test]
+    async fn idle_source_exits_when_a_regular_push_finds_the_channel_closed() {
+        let (tx, rx) = mpsc::channel::<SignalEvent>(8);
+        drop(rx);
+        // First tick: availability flips None → Some, so it pushes, finds
+        // the channel closed and returns.
+        tokio::time::timeout(Duration::from_secs(2), idle_source_with(tx, POLL, present))
+            .await
+            .expect("source exits on the first closed push");
+    }
+
+    #[tokio::test]
+    async fn idle_source_survives_a_panicking_reader() {
+        fn boom() -> Option<u64> {
+            panic!("reader exploded")
+        }
+        let (tx, _rx) = mpsc::channel::<SignalEvent>(8);
+        let handle = tokio::spawn(idle_source_with(tx, POLL, boom));
+        tokio::time::sleep(POLL * 2).await;
+        assert!(
+            !handle.is_finished(),
+            "a panicking read is logged, not fatal"
+        );
+        handle.abort();
+    }
+
+    #[test]
+    fn suspended_gap_is_only_reported_after_a_missed_tick() {
+        let interval = Duration::from_secs(15);
+        assert_eq!(
+            suspended_gap_seconds(Duration::from_secs(15), interval),
+            None
+        );
+        assert_eq!(
+            suspended_gap_seconds(Duration::from_secs(30), interval),
+            None
+        );
+        assert_eq!(
+            suspended_gap_seconds(Duration::from_secs(31), interval),
+            Some(31)
+        );
+        assert_eq!(
+            suspended_gap_seconds(Duration::from_secs(3 * 24 * 3600), interval),
+            Some(3 * 24 * 3600)
+        );
+    }
     use crate::test_support::test_db;
     use std::time::Duration;
 

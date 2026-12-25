@@ -7,6 +7,7 @@ import type { UsePopoverSize, PopoverSize } from "../../lib/use-popover-size";
 import type { UseTrayDetail } from "../../lib/use-tray-detail";
 import type { UseRoundingPrefs } from "../../lib/use-rounding-prefs";
 import type { UseWorkingHours } from "../../lib/use-working-hours";
+import type { UseLongRunningPrefs } from "../../lib/use-long-running-prefs";
 import type { UseTaskSwitchPrefs } from "../../lib/use-task-switch-prefs";
 import type { UseRequiredFieldsPrefs } from "../../lib/use-required-fields-prefs";
 import type { UseUpdatePrefs } from "../../lib/use-update-prefs";
@@ -154,6 +155,11 @@ interface Props {
    */
   workingHours?: UseWorkingHours;
   /**
+   * Long-running-timer warning preference. Optional so tests can render
+   * without it; when absent the rows are hidden.
+   */
+  longRunning?: UseLongRunningPrefs;
+  /**
    * Task-switch prompt preference (issue #105). Optional so tests can render
    * without it; when absent the switch rows are hidden.
    */
@@ -218,6 +224,8 @@ const DETECTION_OPTIONS: Array<{ value: DetectionPrompts; label: string }> = [
 ];
 
 const REMINDER_THROTTLES = [15, 30, 60, 120];
+/** Hours a timer may run before the long-running warning asks. */
+const LONG_RUNNING_HOURS = [1, 2, 4, 6, 8, 12];
 /** Monday-first, as JS `getDay()` numbers with a short and a full label. */
 const REMINDER_DAYS: ReadonlyArray<readonly [number, string, string]> = [
   [1, "Mo", "Monday"],
@@ -283,6 +291,7 @@ export function SettingsView({
   rounding,
   dateTimeFormat,
   workingHours,
+  longRunning,
   taskSwitch,
   requiredFields,
   updatePrefs,
@@ -543,6 +552,7 @@ export function SettingsView({
         </SetRow>
 
         {workingHours && <WorkingHoursSection workingHours={workingHours} />}
+        {longRunning && <LongRunningSection longRunning={longRunning} />}
         {taskSwitch && <TaskSwitchSection taskSwitch={taskSwitch} />}
         {requiredFields && (
           <RequiredFieldsSection requiredFields={requiredFields} />
@@ -1008,6 +1018,61 @@ function WorkingHoursSection({ workingHours }: WorkingHoursSectionProps) {
             </select>
           </SetRow>
         </>
+      )}
+    </section>
+  );
+}
+
+interface LongRunningSectionProps {
+  longRunning: UseLongRunningPrefs;
+}
+
+/**
+ * The long-running-timer warning. On by default: a timer left on
+ * overnight, or through a sleep the idle detector missed, is wrong data
+ * until someone notices. It asks; the user's tap stops the timer.
+ */
+function LongRunningSection({ longRunning }: LongRunningSectionProps) {
+  const { prefs } = longRunning;
+  return (
+    <section className="settings-block" aria-label="Long-running timer warning">
+      <h3 className="settings-h">Long-running timers</h3>
+      <p className="settings-sub">
+        When a timer has run longer than you would expect, Cairn asks whether it
+        should still be on. Nothing is stopped until you tap.
+      </p>
+
+      <SetRow
+        label="Warn about long-running timers"
+        hint="Shown once you are back at the keyboard, and again at each multiple."
+      >
+        <Toggle
+          on={prefs.enabled}
+          onChange={longRunning.setEnabled}
+          label="Warn about long-running timers"
+        />
+      </SetRow>
+
+      {prefs.enabled && (
+        <SetRow
+          label="Warn after"
+          hint="How long a timer may run before asking."
+        >
+          <select
+            className="field-input"
+            aria-label="Warn after"
+            value={prefs.afterMinutes}
+            onChange={(e) =>
+              longRunning.setAfterMinutes(Number(e.target.value))
+            }
+          >
+            {LONG_RUNNING_HOURS.map((h) => (
+              <option key={h} value={h * 60}>
+                {h} h
+              </option>
+            ))}
+          </select>
+        </SetRow>
       )}
     </section>
   );

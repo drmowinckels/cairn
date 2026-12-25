@@ -707,6 +707,13 @@ export async function showTrackingReminder(): Promise<void> {
   await invoke("show_tracking_reminder");
 }
 
+/** Show the "still tracking?" warning for a timer that has run past the
+ *  user's threshold. The popover's `useLongRunningWarning` decides when. */
+export async function showLongRunningWarning(): Promise<void> {
+  if (!inTauri) return;
+  await invoke("show_long_running_warning");
+}
+
 /** The most recent suggestion-notification payload, or `null`. The
  *  notification window fetches this on mount to cover the cold-start race
  *  where its webview wasn't yet listening when `showSuggestionNotification`

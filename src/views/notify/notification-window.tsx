@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../../lib/icon";
 import { ProjectChip, Tag } from "../../lib/components";
+import { formatElapsed } from "../../lib/tray-menu";
 import { useApplyA11yChrome } from "../../lib/use-apply-a11y-chrome";
 import { useNotificationWindow } from "../../lib/use-notification-window";
 import { SuggestWhy } from "../today/suggest-why";
@@ -31,8 +32,12 @@ export function NotificationWindow() {
     dismiss,
     startTracking,
     dismissReminder,
+    longRunning,
+    stopLongRunning,
+    dismissLongRunning,
   } = useNotificationWindow();
-  const showReminder = !suggestion && reminder;
+  const showLongRunning = !suggestion && longRunning !== null;
+  const showReminder = !suggestion && !showLongRunning && reminder;
   const [projectId, setProjectId] = useState("");
 
   // Escape dismisses (and snoozes), same as the inline banner's keyboard
@@ -41,12 +46,71 @@ export function NotificationWindow() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        void (showReminder ? dismissReminder() : dismiss());
+        if (showLongRunning) void dismissLongRunning();
+        else if (showReminder) void dismissReminder();
+        else void dismiss();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dismiss, dismissReminder, showReminder]);
+  }, [
+    dismiss,
+    dismissReminder,
+    dismissLongRunning,
+    showReminder,
+    showLongRunning,
+  ]);
+
+  if (showLongRunning) {
+    // A timer past the user's "this is too long" threshold: a forgotten
+    // timer, or one that ran through a sleep. Asks; never stops on its own.
+    const project = longRunning.projectId
+      ? projectsById[longRunning.projectId]
+      : undefined;
+    const elapsed = formatElapsed(
+      Date.now() - Date.parse(longRunning.startedAt),
+    );
+    return (
+      <section
+        className="idle-win notify-win"
+        aria-label="Long-running timer"
+        aria-live="polite"
+      >
+        <div className="suggest-head">
+          <Icon name="info" size={13} />
+          <span>Still tracking?</span>
+          <button
+            className="suggest-x"
+            aria-label="Dismiss warning"
+            onClick={() => void dismissLongRunning()}
+          >
+            <Icon name="x" size={12} />
+          </button>
+        </div>
+        <div className="suggest-body">
+          {project ? <ProjectChip project={project} /> : "This timer"} has been
+          running for <strong>{elapsed}</strong>. Stopping ends it now; the end
+          time can be edited in Today.
+        </div>
+        <div className="suggest-actions">
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => void stopLongRunning()}
+          >
+            <Icon name="stop" size={13} /> Stop timer
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => void dismissLongRunning()}
+          >
+            Keep going
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   if (showReminder) {
     // The working-hours reminder (#99, #348): same window, same chrome, but

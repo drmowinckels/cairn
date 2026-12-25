@@ -2532,12 +2532,34 @@ pub fn show_suggestion_notification_impl<R: tauri::Runtime>(
 /// tracking".
 pub const EVENT_TRACKING_REMINDER: &str = "notify:tracking-reminder";
 
+/// Event the notify window listens to for the long-running-timer warning.
+/// No payload: the window reads `current_running` itself so the elapsed
+/// time it shows is live, not whatever the popover saw a poll ago.
+pub const EVENT_LONG_RUNNING: &str = "notify:long-running";
+
 /// Show the "not tracking" reminder in the notify window. Reuses the
 /// suggestion window and its paint watchdog; the frontend keeps a pending
 /// suggestion on top when both are present.
 pub fn show_tracking_reminder_impl<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     state: &AppState,
+) -> Result<(), String> {
+    show_notify_event_impl(app, state, EVENT_TRACKING_REMINDER)
+}
+
+/// Show the "still tracking?" warning for a timer that has run longer than
+/// the user's threshold. Same window and watchdog as the reminder.
+pub fn show_long_running_warning_impl<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    state: &AppState,
+) -> Result<(), String> {
+    show_notify_event_impl(app, state, EVENT_LONG_RUNNING)
+}
+
+fn show_notify_event_impl<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    state: &AppState,
+    event: &str,
 ) -> Result<(), String> {
     let Some(win) = app.get_webview_window(crate::signals::fanout::NOTIFY_LABEL) else {
         return Err("notification window missing".to_string());
@@ -2553,13 +2575,9 @@ pub fn show_tracking_reminder_impl<R: tauri::Runtime>(
         );
     }
     let emitted = app
-        .emit_to(
-            crate::signals::fanout::NOTIFY_LABEL,
-            EVENT_TRACKING_REMINDER,
-            (),
-        )
+        .emit_to(crate::signals::fanout::NOTIFY_LABEL, event, ())
         .map_err(|e| e.to_string());
-    log::info!("overlay: notify window asked to show the tracking reminder ({emitted:?})");
+    log::info!("overlay: notify window asked to show {event} ({emitted:?})");
     emitted
 }
 
@@ -10542,6 +10560,28 @@ mod budget_tests {
         // Already visible (a suggestion or an earlier reminder): only the
         // event is re-sent, the watchdog generation does not move.
         show_tracking_reminder_impl(app.handle(), &state).expect("re-shows cleanly");
+        assert_eq!(state.notify_show_gen.load(SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn show_long_running_warning_errors_when_window_is_missing() {
+        let (_dir, app, _db) = mock_app_with_db().await;
+        let state = app.state::<AppState>();
+        assert_eq!(
+            show_long_running_warning_impl(app.handle(), &state),
+            Err("notification window missing".to_string())
+        );
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[tokio::test]
+    async fn show_long_running_warning_shows_the_notify_window() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let (_dir, app, _db) = mock_app_with_db().await;
+        let win = notify_window_for_test(app.handle()).await;
+        let state = app.state::<AppState>();
+        show_long_running_warning_impl(app.handle(), &state).expect("shows cleanly");
+        assert!(win.is_visible().unwrap(), "window is shown");
         assert_eq!(state.notify_show_gen.load(SeqCst), 1);
     }
 
