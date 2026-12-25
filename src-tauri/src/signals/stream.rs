@@ -684,12 +684,37 @@ pub(crate) async fn calendar_source(
     }
 }
 
+/// A tick that arrives more than one interval late means the process was
+/// suspended (lid closed, machine asleep). The OS idle counter is useless
+/// for that stretch: the keypress or lid-open that woke the machine reset
+/// it before the poller could observe it. The gap itself is the honest
+/// "seconds since input" reading, so the caller feeds it to the driver as
+/// one — the driver then sees the idle period and prompts on the next real
+/// reading, exactly as if the user had walked away with the lid open.
+pub fn suspended_gap_seconds(since_last_tick: Duration, interval: Duration) -> Option<u64> {
+    (since_last_tick > interval * 2).then_some(since_last_tick.as_secs())
+}
+
 async fn idle_source(tx: mpsc::Sender<SignalEvent>, interval: Duration) {
     let mut last = IdleState::default();
     let mut ticker = tokio::time::interval(interval);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // Wall clock on purpose: `Instant` does not advance while the machine
+    // sleeps on macOS, which is the very gap this measures.
+    let mut last_tick = std::time::SystemTime::now();
     loop {
         ticker.tick().await;
+        let now = std::time::SystemTime::now();
+        let since_last_tick = now.duration_since(last_tick).unwrap_or_default();
+        last_tick = now;
+        if let Some(gap) = suspended_gap_seconds(since_last_tick, interval) {
+            log::info!("idle source: {gap}s gap between ticks; treating it as idle time");
+            let asleep = IdleState { seconds: Some(gap) };
+            if !push_or_drop(&tx, SignalEvent::Idle(asleep)) {
+                return;
+            }
+            last = asleep;
+        }
         // Mirror window_source's JoinError handling. A panic in the
         // blocking task is a different failure mode from "the OS
         // query returned None" (permission denied / Wayland) and
@@ -733,6 +758,27 @@ async fn idle_source(tx: mpsc::Sender<SignalEvent>, interval: Duration) {
 mod tests {
     use super::*;
     use crate::signals::window::FrontWindow;
+
+    #[test]
+    fn suspended_gap_is_only_reported_after_a_missed_tick() {
+        let interval = Duration::from_secs(15);
+        assert_eq!(
+            suspended_gap_seconds(Duration::from_secs(15), interval),
+            None
+        );
+        assert_eq!(
+            suspended_gap_seconds(Duration::from_secs(30), interval),
+            None
+        );
+        assert_eq!(
+            suspended_gap_seconds(Duration::from_secs(31), interval),
+            Some(31)
+        );
+        assert_eq!(
+            suspended_gap_seconds(Duration::from_secs(3 * 24 * 3600), interval),
+            Some(3 * 24 * 3600)
+        );
+    }
     use crate::test_support::test_db;
     use std::time::Duration;
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
+  currentRunning,
   dismissSuggestionNotification,
   inTauri,
   listProjects,
@@ -8,8 +9,11 @@ import {
   pendingNotification,
   snoozeRule,
   startEntry,
+  stopEntry,
+  type BackendEntry,
 } from "./ipc";
 import type { Project, RuleMatchEvent } from "./types";
+import { LONG_RUNNING_EVENT } from "./use-long-running-warning";
 import { DEFAULT_SNOOZE_SECONDS, SIGNAL_MATCH_EVENT } from "./use-suggestion";
 import { TRACKING_REMINDER_EVENT } from "./use-working-hours-reminder";
 
@@ -22,6 +26,8 @@ export interface UseNotificationWindowOpts {
   snoozeRule?: typeof snoozeRule;
   dismissSuggestionNotification?: typeof dismissSuggestionNotification;
   notificationWindowPainted?: typeof notificationWindowPainted;
+  currentRunning?: typeof currentRunning;
+  stopEntry?: typeof stopEntry;
   /** How long to snooze the rule when the notification is dismissed
    *  (seconds). Mirrors `useSuggestion`'s default. */
   snoozeSeconds?: number;
@@ -33,6 +39,14 @@ export interface UseNotificationWindow {
   /** The working-hours "not tracking" reminder is pending (#348). A
    *  suggestion, when present, is rendered instead. */
   reminder: boolean;
+  /** The timer the long-running warning is about, or null. Read live
+   *  from the backend when the event arrives. A suggestion, when present,
+   *  is rendered instead. */
+  longRunning: BackendEntry | null;
+  /** Stop that timer, then hide the window. */
+  stopLongRunning: () => Promise<void>;
+  /** Keep the timer; hides the window unless something else is pending. */
+  dismissLongRunning: () => Promise<void>;
   /** Active projects for the reminder's picker, name-sorted. */
   projects: Project[];
   /** Start a timer from the reminder, on `projectId` or none, then hide
@@ -76,6 +90,8 @@ export function useNotificationWindow(
     opts.dismissSuggestionNotification ?? dismissSuggestionNotification;
   const notifyPainted =
     opts.notificationWindowPainted ?? notificationWindowPainted;
+  const fetchRunning = opts.currentRunning ?? currentRunning;
+  const stop = opts.stopEntry ?? stopEntry;
   const snoozeSeconds = Math.max(
     1,
     opts.snoozeSeconds ?? DEFAULT_SNOOZE_SECONDS,
@@ -83,6 +99,7 @@ export function useNotificationWindow(
 
   const [suggestion, setSuggestion] = useState<RuleMatchEvent | null>(null);
   const [reminder, setReminder] = useState(false);
+  const [longRunning, setLongRunning] = useState<BackendEntry | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
 
   useEffect(() => {
@@ -126,17 +143,38 @@ export function useNotificationWindow(
       .catch((e) =>
         console.error("notification: tracking-reminder listen failed", e),
       );
+    let unlistenLongRunning: UnlistenFn | null = null;
+    void listenFn<null>(LONG_RUNNING_EVENT, () => {
+      // The popover saw the timer a poll ago; it may have been stopped
+      // since. Read live, and show nothing for a timer that is gone.
+      void fetchRunning()
+        .then((entry) => {
+          if (!cancelled) setLongRunning(entry);
+        })
+        .catch((e) => console.error("notification: current_running failed", e));
+    })
+      .then((un) => {
+        if (cancelled) {
+          un();
+        } else {
+          unlistenLongRunning = un;
+        }
+      })
+      .catch((e) =>
+        console.error("notification: long-running listen failed", e),
+      );
     return () => {
       cancelled = true;
       if (unlisten) unlisten();
       if (unlistenReminder) unlistenReminder();
+      if (unlistenLongRunning) unlistenLongRunning();
     };
-  }, [enabled, listenFn, fetchPending]);
+  }, [enabled, listenFn, fetchPending, fetchRunning]);
 
   // Resolve the project list whenever something is on screen: the chip
   // needs the matched project's name/color, the reminder offers the list.
   useEffect(() => {
-    if (!enabled || !(suggestion || reminder)) return;
+    if (!enabled || !(suggestion || reminder || longRunning)) return;
     let cancelled = false;
     void fetchProjects()
       .then((list) => {
@@ -146,7 +184,7 @@ export function useNotificationWindow(
     return () => {
       cancelled = true;
     };
-  }, [enabled, suggestion, reminder, fetchProjects]);
+  }, [enabled, suggestion, reminder, longRunning, fetchProjects]);
 
   // Once a suggestion is on screen, confirm to the backend that the
   // window's webview actually painted (#267, mirrors #261's idle-window
@@ -154,14 +192,14 @@ export function useNotificationWindow(
   // watchdog poised to hide it, so a webview that never renders can't
   // become an invisible input trap.
   useEffect(() => {
-    if (!enabled || !(suggestion || reminder)) return;
+    if (!enabled || !(suggestion || reminder || longRunning)) return;
     const raf = requestAnimationFrame(() => {
       void notifyPainted().catch((e) =>
         console.error("notification_window_painted failed", e),
       );
     });
     return () => cancelAnimationFrame(raf);
-  }, [enabled, suggestion, reminder, notifyPainted]);
+  }, [enabled, suggestion, reminder, longRunning, notifyPainted]);
 
   const projectsById = useMemo(
     () => Object.fromEntries(projects.map((p) => [p.id, p])),
@@ -172,6 +210,7 @@ export function useNotificationWindow(
     const current = suggestion;
     setSuggestion(null);
     setReminder(false);
+    setLongRunning(null);
     if (current) {
       try {
         await snooze(current.ruleId, snoozeSeconds);
@@ -191,6 +230,7 @@ export function useNotificationWindow(
     const current = suggestion;
     setSuggestion(null);
     setReminder(false);
+    setLongRunning(null);
     try {
       await start({
         projectId: current.project ?? null,
@@ -210,18 +250,48 @@ export function useNotificationWindow(
 
   const dismissReminder = useCallback(async () => {
     setReminder(false);
-    if (suggestion) return;
+    if (suggestion || longRunning) return;
     try {
       await dismissFn();
     } catch (e) {
       console.error("dismiss_suggestion_notification failed", e);
     }
-  }, [suggestion, dismissFn]);
+  }, [suggestion, longRunning, dismissFn]);
+
+  const dismissLongRunning = useCallback(async () => {
+    setLongRunning(null);
+    if (suggestion || reminder) return;
+    try {
+      await dismissFn();
+    } catch (e) {
+      console.error("dismiss_suggestion_notification failed", e);
+    }
+  }, [suggestion, reminder, dismissFn]);
+
+  const stopLongRunning = useCallback(async () => {
+    const current = longRunning;
+    setLongRunning(null);
+    setReminder(false);
+    setSuggestion(null);
+    if (current) {
+      try {
+        await stop(current.id);
+      } catch (e) {
+        console.error("useNotificationWindow: stop_entry failed", e);
+      }
+    }
+    try {
+      await dismissFn();
+    } catch (e) {
+      console.error("dismiss_suggestion_notification failed", e);
+    }
+  }, [longRunning, stop, dismissFn]);
 
   const startTracking = useCallback(
     async (projectId: string | null) => {
       setReminder(false);
       setSuggestion(null);
+      setLongRunning(null);
       try {
         await start({ projectId, source: "manual" });
       } catch (e) {
@@ -253,5 +323,8 @@ export function useNotificationWindow(
     dismiss,
     startTracking,
     dismissReminder,
+    longRunning,
+    stopLongRunning,
+    dismissLongRunning,
   };
 }

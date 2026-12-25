@@ -496,6 +496,17 @@ fn show_tracking_reminder(
     ipc::show_tracking_reminder_impl(&app, &state)
 }
 
+/// Show the long-running-timer warning in the notify window. The popover
+/// decides *when* (threshold and presence are frontend preferences); thin
+/// shim over the testable `ipc::show_long_running_warning_impl`.
+#[tauri::command]
+fn show_long_running_warning(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    ipc::show_long_running_warning_impl(&app, &state)
+}
+
 /// The most recent suggestion-notification payload, or `None`. The
 /// notification window calls this on mount to cover the cold-start race
 /// where its webview wasn't yet listening when `show_suggestion_notification`
@@ -1137,6 +1148,7 @@ pub fn run() {
             about_window_painted,
             show_suggestion_notification,
             show_tracking_reminder,
+            show_long_running_warning,
             pending_notification,
             dismiss_suggestion_notification,
             notification_window_painted,

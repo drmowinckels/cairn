@@ -113,6 +113,13 @@ describe("ipc helpers (inside Tauri)", () => {
     expect(invokeMock).toHaveBeenCalledWith("show_tracking_reminder");
   });
 
+  it("showLongRunningWarning invokes the warning command", async () => {
+    invokeMock.mockResolvedValue(undefined);
+    const { showLongRunningWarning } = await import("./ipc");
+    await showLongRunningWarning();
+    expect(invokeMock).toHaveBeenCalledWith("show_long_running_warning");
+  });
+
   it("notificationWindowPainted invokes the paint-ack command (#267)", async () => {
     invokeMock.mockResolvedValue(undefined);
     const { notificationWindowPainted } = await import("./ipc");

@@ -330,6 +330,44 @@ describe("SettingsView (browser-dev mode)", () => {
     expect(setEnabled).toHaveBeenCalledWith(true);
   });
 
+  it("hides the long-running warning rows when no prefs are given", () => {
+    render(
+      <SettingsView
+        density="comfy"
+        a11y={stubA11y()}
+        capture={stubCapture()}
+      />,
+    );
+    expect(
+      screen.queryByRole("switch", { name: /warn about long-running timers/i }),
+    ).toBeNull();
+  });
+
+  it("renders the long-running warning toggle and threshold and drives both setters", () => {
+    const setEnabled = vi.fn();
+    const setAfterMinutes = vi.fn();
+    render(
+      <SettingsView
+        density="comfy"
+        a11y={stubA11y()}
+        capture={stubCapture()}
+        longRunning={{
+          prefs: { enabled: true, afterMinutes: 240 },
+          setEnabled,
+          setAfterMinutes,
+        }}
+      />,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: /warn after/i }), {
+      target: { value: "480" },
+    });
+    expect(setAfterMinutes).toHaveBeenCalledWith(480);
+    fireEvent.click(
+      screen.getByRole("switch", { name: /warn about long-running timers/i }),
+    );
+    expect(setEnabled).toHaveBeenCalledWith(false);
+  });
+
   it("renders the Default ambiguity behaviour segmented control with the active option highlighted", () => {
     render(
       <SettingsView
